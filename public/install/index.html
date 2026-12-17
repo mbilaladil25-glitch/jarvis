@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#05080f" />
+    <meta name="description" content="Install JARVIS on your phone or computer. Add the console to your home screen and open it like an app." />
+    <title>Install JARVIS</title>
+    <link rel="icon" type="image/svg+xml" href="../icon.svg" />
+    <style>
+      :root { color-scheme: dark; --ink: #e8f4ff; --muted: #8ea3b8; --line: #1b2a3d; --cyan: #70dcff; --blue: #2f9dff; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #03060c; color: var(--ink); font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+      body { background-image: radial-gradient(circle at 50% 35%, rgba(30, 125, 255, .2), transparent 52%), linear-gradient(rgba(80, 160, 255, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(80, 160, 255, .045) 1px, transparent 1px); background-size: auto, 44px 44px, 44px 44px; }
+      main { width: min(720px, 100% - 32px); margin: 0 auto; padding: 36px 0 56px; }
+      .brand { display: flex; align-items: center; gap: 10px; font: 600 13px/1 Consolas, monospace; letter-spacing: 3px; color: var(--cyan); }
+      .brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 0 26px rgba(58, 167, 255, .45); }
+      h1 { margin: 28px 0 8px; font-size: clamp(34px, 8vw, 54px); letter-spacing: .08em; font-weight: 600; }
+      h1 span { color: var(--cyan); }
+      .lede { margin: 0 0 26px; max-width: 560px; color: var(--muted); font-size: 15px; line-height: 1.65; }
+      .panel { border: 1px solid var(--line); background: rgba(7, 13, 22, .78); padding: 22px; }
+      .panel h2 { margin: 0 0 14px; font: 500 11px/1 Consolas, monospace; letter-spacing: 2.4px; color: var(--cyan); text-transform: uppercase; }
+      .steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+      .steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; color: #c7d8e8; font-size: 14px; line-height: 1.5; }
+      .steps b { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #294a6b; color: var(--cyan); font: 11px/1 Consolas, monospace; }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+      a.btn { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; text-decoration: none; font: 600 11px/1 Consolas, monospace; letter-spacing: 1.8px; border: 1px solid var(--blue); }
+      a.btn.primary { background: linear-gradient(120deg, #2f9dff, #70dcff); color: #03101f; border-color: transparent; box-shadow: 0 0 28px rgba(58, 167, 255, .35); }
+      a.btn.ghost { color: var(--cyan); background: rgba(47, 157, 255, .08); }
+      .note { margin: 20px 0 0; color: #6f859a; font-size: 12.5px; line-height: 1.6; }
+      footer { margin-top: 24px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: #5d7286; font: 10px/1.6 Consolas, monospace; letter-spacing: 1.4px; text-transform: uppercase; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><img src="../icon-192.png" alt="" /> JARVIS <span>//</span> AI CONSOLE</div>
+      <h1>JARVIS<span>.</span></h1>
+      <p class="lede">Just A Rather Very Intelligent System. Answers, research reports, images and memory in one calm console.</p>
+      <section class="panel">
+        <h2>Use JARVIS as an app</h2>
+        <ol class="steps">
+          <li><b>1</b><span><strong>iPhone or iPad:</strong> open JARVIS in Safari, tap Share, then <em>Add to Home Screen</em>.</span></li>
+          <li><b>2</b><span><strong>Android:</strong> open JARVIS in Chrome, tap the menu, then <em>Add to Home screen</em> or <em>Install app</em>.</span></li>
+          <li><b>3</b><span><strong>Windows or Mac:</strong> open JARVIS in Chrome or Edge and click the install icon in the address bar.</span></li>
+        </ol>
+        <div class="actions">
+          <a class="btn primary" href="../">OPEN JARVIS <span aria-hidden="true">&rarr;</span></a>
+          <a class="btn ghost" href="../">RELOAD THE CONSOLE</a>
+        </div>
+        <p class="note">No download is needed. JARVIS runs in the browser and updates itself, so a separate APK is not used on this site.</p>
+      </section>
+      <footer><span>JARVIS 1.0.0</span><span>APEX LABS &middot; 2026</span></footer>
+    </main>
+  </body>
+</html>

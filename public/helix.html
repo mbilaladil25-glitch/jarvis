@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https: wss: ws: http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; media-src 'self' blob: https:; frame-src 'self' https: http:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="helix-build" content="jarvis-1.0.0-_HwwDpM-" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="JARVIS" />
+    <meta name="description" content="JARVIS is an AI console for live-source reports, generated images and straight answers &mdash; on desktop and Android." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="JARVIS &mdash; AI console" />
+    <meta property="og:description" content="Live-source reports, generated images and straight answers, typed or spoken. Desktop and Android." />
+    <meta property="og:image" content="https://jarvis-o2lv.onrender.com/icon-512.png" />
+    <meta property="og:url" content="https://jarvis-o2lv.onrender.com/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="JARVIS &mdash; AI console" />
+    <meta name="twitter:description" content="Live-source reports, generated images and straight answers, typed or spoken." />
+    <meta name="twitter:image" content="https://jarvis-o2lv.onrender.com/icon-512.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <title>JARVIS &mdash; AI console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Orbitron:wght@500;700;900&family=Permanent+Marker&family=Share+Tech+Mono&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Orbitron:wght@500;700;900&family=Permanent+Marker&family=Share+Tech+Mono&display=swap" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="./tab-drag.css?v=rex-tabs-20261114" />
+    <style>html{-webkit-text-size-adjust:100%}html,body,#helix-root{height:100%}body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;background:#000;margin:0}</style>
+    <style>.s22-camera-notch{display:none!important}html.has-s22-camera-notch .hc-intro{top:clamp(16px,6.5vh,56px)!important}@media (width<=720px){html.has-s22-camera-notch .hc-intro{top:18px!important}}@media (width<=480px){html.has-s22-camera-notch .hc-intro{top:calc(10px + env(safe-area-inset-top,0px))!important}}</style>
+    <!-- Browser-side live-flight fallback. No top-right mode buttons. -->
+    <script src="./rex-modes.js?v=live-flights-20261114"></script>
+    <script src="./tab-drag.js?v=rex-tabs-20261114"></script>
+    <script type="module" crossorigin src="./helix-uAkiF1eE9.js"></script>
+    <link rel="modulepreload" crossorigin href="./rolldown-runtime-7uEFuYyFw.js">
+    <link rel="modulepreload" crossorigin href="./jsx-runtime-ktrHrOdh4.js">
+    <link rel="modulepreload" crossorigin href="./helix-api-NgCZ_-9xC.js">
+    <link rel="modulepreload" crossorigin href="./store-fauxvoP2I.js">
+    <link rel="stylesheet" crossorigin href="./helix-OB-gIOsMs.css">
+  </head>
+  <body>
+    <div id="helix-root"></div>
+    <script>
+      // A cached page or a school proxy can hand back an old shell while the
+      // site itself is new. Read the build id without a cache, and reload once
+      // on a URL that cache has not seen. The sessionStorage guard stops a loop
+      // when the old copy keeps coming back.
+      (function () {
+        var meta = document.querySelector('meta[name="helix-build"]');
+        var here = meta && meta.getAttribute('content');
+        if (!here || here.indexOf('__') === 0) return;
+        fetch('./build.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) {
+            if (!j || !j.build || j.build === here) return;
+            var key = 'helix-build:' + j.build;
+            try {
+              if (sessionStorage.getItem(key)) return;
+              sessionStorage.setItem(key, '1');
+            } catch (e) {
+              return;
+            }
+            var u = new URL(location.href);
+            u.searchParams.set('v', j.build);
+            location.replace(u.toString());
+          })
+          .catch(function () {});
+      })();
+    </script>
+    <script>
+      // Self-healing shell: always check for a new build and take it over, so a
+      // deployed UI can never be masked by a stale service-worker cache.
+      if ('serviceWorker' in navigator) {
+        // Remove the old /helix/ scoped worker left by the legacy page.
+        navigator.serviceWorker.getRegistrations()
+          .then(function (registrations) {
+            registrations.forEach(function (registration) {
+              if (new URL(registration.scope).pathname !== '/') registration.unregister();
+            });
+          })
+          .catch(function () {});
+        navigator.serviceWorker
+          .register('./sw.js', { updateViaCache: 'none' })
+          .then(function (reg) { reg.update().catch(function () {}); })
+          .catch(function () {});
+        var reloadedFor = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (reloadedFor) return;
+          reloadedFor = true;
+          location.reload();
+        });
+      }
+    </script>
+  </body>
+</html>

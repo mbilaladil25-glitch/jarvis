@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#05070a" />
+    <meta name="color-scheme" content="dark" />
+    <title>JARVIS PC Stream</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05070a;
+        --panel: #0b1119;
+        --line: #1b2735;
+        --text: #e8eef7;
+        --mute: #8da0ba;
+        --accent: #57c7ff;
+        --ok: #4ade80;
+        --hot: #ff5c72;
+        --warn: #f4a261;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(900px 500px at 50% -10%, rgba(87, 199, 255, 0.12), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 760px; margin: 0 auto; padding: 40px 22px 64px; }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 12px;
+        letter-spacing: 0.3em;
+        color: var(--mute);
+        text-transform: uppercase;
+      }
+      .brand b { color: var(--accent); font-weight: 600; }
+      h1 {
+        margin: 18px 0 6px;
+        font-size: clamp(30px, 5vw, 44px);
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        font-weight: 600;
+      }
+      h1 span { color: var(--accent); }
+      .lead { margin: 0 0 26px; color: var(--mute); max-width: 56ch; }
+      .card {
+        background: linear-gradient(180deg, rgba(18, 27, 39, 0.92), rgba(9, 14, 21, 0.92));
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      }
+      .statusline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a5a70; flex: none; }
+      .dot.live { background: var(--ok); box-shadow: 0 0 10px rgba(74, 222, 128, 0.7); }
+      .dot.ready { background: var(--warn); box-shadow: 0 0 10px rgba(244, 162, 97, 0.6); }
+      .dot.bad { background: var(--hot); }
+      #state { font-weight: 600; }
+      .meta { color: var(--mute); font-size: 12px; letter-spacing: 0.02em; }
+      .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+      button {
+        font: inherit;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: #121d2a;
+        color: var(--text);
+        padding: 12px 16px;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s, transform 0.05s;
+      }
+      button:hover { border-color: #2b405a; }
+      button:active { transform: translateY(1px); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button.primary {
+        background: linear-gradient(180deg, #57c7ff, #2d9bd8);
+        border-color: #57c7ff;
+        color: #04131d;
+        font-weight: 650;
+      }
+      button.primary:hover { filter: brightness(1.06); }
+      button.ghost { background: transparent; }
+      select {
+        font: inherit;
+        color: var(--text);
+        background: #0d1621;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 10px 12px;
+      }
+      .linkbox { margin-top: 18px; display: none; }
+      .linkbox.show { display: block; }
+      .linkbox label { display: block; font-size: 11px; letter-spacing: 0.14em; color: var(--mute); text-transform: uppercase; margin-bottom: 8px; }
+      .linkrow { display: flex; gap: 8px; }
+      .linkrow input {
+        flex: 1;
+        min-width: 0;
+        font: 13px/1.4 ui-monospace, Consolas, monospace;
+        color: var(--accent);
+        background: #060b11;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 12px;
+      }
+      .expire { margin-top: 8px; font-size: 12px; color: var(--mute); }
+      .expire b { color: var(--text); font-weight: 500; }
+      .note { font-size: 12px; color: #6f829b; margin: 14px 0 0; }
+      .warn { margin: 18px 0 0; padding: 12px 14px; border-radius: 10px; border: 1px solid #3d2c1d; background: #191208; color: #e6b98a; font-size: 12.5px; }
+      .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .row label { font-size: 12px; color: var(--mute); }
+      .grow { flex: 1; }
+      #log {
+        margin-top: 18px;
+        font: 12px/1.5 ui-monospace, Consolas, monospace;
+        color: #7d90a8;
+        min-height: 18px;
+        word-break: break-word;
+      }
+      #log.err { color: #ff8d9d; }
+      .steps { margin: 24px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+      .steps li { display: flex; gap: 12px; font-size: 13px; color: var(--mute); }
+      .steps b { color: var(--text); font-weight: 500; }
+      .num {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid var(--line);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+      }
+      a { color: var(--accent); }
+      @media (max-width: 520px) {
+        main { padding: 28px 16px 48px; }
+        .card { padding: 16px; border-radius: 14px; }
+        .linkrow { flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">JARVIS <b>/</b> PC STREAM</div>
+      <h1>Your PC, on your <span>phone</span>.</h1>
+      <p class="lead">
+        See this screen on your phone. Move the mouse, click and type. Make one link, open it once, and start.
+        No code and no account.
+      </p>
+
+      <section class="card">
+        <div class="statusline">
+          <span class="dot" id="dot"></span>
+          <span id="state">Checking</span>
+          <span class="grow"></span>
+          <span class="meta" id="meta"></span>
+        </div>
+        <div class="actions">
+          <button class="primary" id="makeBtn">Make one-time link</button>
+          <div class="row" style="margin-left:auto">
+            <label for="quality">Picture</label>
+            <select id="quality">
+              <option value="low">Low data</option>
+              <option value="normal">Normal</option>
+              <option value="sharp">Sharp</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="linkbox" id="stableBox">
+          <label>Stable link for the PC Stream app (works away from home with Tailscale)</label>
+          <div class="linkrow">
+            <input id="stableLink" readonly spellcheck="false" />
+            <button id="copyStableBtn">Copy</button>
+          </div>
+          <div class="expire" id="stableExpire"></div>
+          <p class="note" id="stableNote"></p>
+        </div>
+
+        <div class="linkbox" id="linkbox">
+          <label>One-time link — any phone browser</label>
+          <div class="linkrow">
+            <input id="link" readonly spellcheck="false" />
+            <button id="copyBtn">Copy</button>
+          </div>
+          <div class="expire" id="expire"></div>
+          <p class="note" id="linkNote"></p>
+        </div>
+
+        <p class="warn">
+          The link opens one time only, so keep it private. This app uses your screen and input, so stop the
+          stream when you are done.
+        </p>
+        <div id="log" role="status"></div>
+      </section>
+
+      <ul class="steps">
+        <li><span class="num">1</span><span><b>Make one-time link:</b> open it on your phone. It works on Wi-Fi and on mobile data.</span></li>
+        <li><span class="num">2</span><span><b>Control:</b> drag to move the mouse, tap to click, hold to right-click. Use Keys for the keyboard. Two fingers scroll.</span></li>
+        <li><span class="num">3</span><span><b>Phone app:</b> <a href="/PCStream.apk">PC Stream for Android (APK)</a> — pair the app once with the stable link and it reconnects by itself, even when you are away. The <a href="https://jarvis-o2lv.onrender.com/install/" target="_blank" rel="noopener">JARVIS console app</a> is separate.</span></li>
+      </ul>
+
+      <div class="actions">
+        <button class="ghost" id="stopBtn">Stop stream</button>
+        <button class="ghost" id="refreshBtn">Refresh</button>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        'use strict';
+        var dot = document.getElementById('dot');
+        var state = document.getElementById('state');
+        var meta = document.getElementById('meta');
+        var logBox = document.getElementById('log');
+        var linkBox = document.getElementById('linkbox');
+        var linkInput = document.getElementById('link');
+        var linkNote = document.getElementById('linkNote');
+        var expire = document.getElementById('expire');
+        var stableBox = document.getElementById('stableBox');
+        var stableInput = document.getElementById('stableLink');
+        var stableNote = document.getElementById('stableNote');
+        var stableExpire = document.getElementById('stableExpire');
+        var quality = document.getElementById('quality');
+        var buttons = ['makeBtn', 'copyBtn', 'copyStableBtn', 'stopBtn', 'refreshBtn'].map(function (id) {
+          return document.getElementById(id);
+        });
+        var expiresAt = 0;
+        var stableExpiresAt = 0;
+        var timer = null;
+        var busy = false;
+
+        function headers(json) {
+          var value = { 'x-ajax-pc': '1', accept: 'application/json' };
+          if (json) value['content-type'] = 'application/json';
+          return value;
+        }
+
+        function call(path, body) {
+          return fetch('/api/pcstream/' + path, {
+            method: body ? 'POST' : 'GET',
+            headers: headers(Boolean(body)),
+            body: body ? JSON.stringify(body) : undefined,
+          }).then(function (response) {
+            return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status }; })
+              .then(function (data) {
+                if (!response.ok || data.ok === false) throw new Error(data.error || 'HTTP ' + response.status);
+                return data;
+              });
+          });
+        }
+
+        function say(message, error) {
+          logBox.textContent = message || '';
+          logBox.className = error ? 'err' : '';
+        }
+
+        function setBusy(value) {
+          busy = value;
+          buttons.forEach(function (button) { button.disabled = value; });
+        }
+
+        function fmtBytes(bytes) {
+          if (!bytes) return '';
+          return bytes > 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+        }
+
+        function render(data) {
+          var phone = data.phone && data.phone.connected;
+          if (phone) {
+            dot.className = 'dot live';
+            state.textContent = 'Phone connected';
+          } else if (data.running) {
+            dot.className = 'dot ready';
+            state.textContent = 'Ready for your phone';
+          } else {
+            dot.className = 'dot';
+            state.textContent = 'Idle';
+          }
+          var parts = [];
+          if (data.screen && data.screen.width) parts.push(data.screen.width + ' × ' + data.screen.height);
+          if (data.quality) parts.push(data.quality + ' picture');
+          if (data.frame) parts.push(fmtBytes(data.frame.bytes));
+          if (data.tunnel) parts.push('internet tunnel on');
+          if (data.tailnet) parts.push('Tailscale on');
+          if (data.tailnetError) parts.push('Tailscale problem');
+          if (data.paired) parts.push('phone paired');
+          meta.textContent = parts.join(' · ');
+          if (data.quality && quality.value !== data.quality) quality.value = data.quality;
+          if (data.error) say(data.error, true);
+          else if (data.tailnetError) say(data.tailnetError, true);
+        }
+
+        function refresh() {
+          return call('status').then(render).catch(function (error) {
+            dot.className = 'dot bad';
+            state.textContent = 'Offline';
+            say(error.message, true);
+          });
+        }
+
+        function clock(ms) {
+          var left = Math.max(0, ms);
+          return Math.floor(left / 60000) + ':' + String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
+        }
+
+        function countdown() {
+          var time = Date.now();
+          if (expiresAt) {
+            if (expiresAt - time > 0) expire.innerHTML = 'One-time link is valid for <b>' + clock(expiresAt - time) + '</b>. It opens once.';
+            else expire.innerHTML = 'This link expired. Make a new one.';
+          } else {
+            expire.textContent = '';
+          }
+          if (stableExpiresAt) {
+            if (stableExpiresAt - time > 0) stableExpire.innerHTML = 'Pairing link is valid for <b>' + clock(stableExpiresAt - time) + '</b>. It pairs one phone.';
+            else stableExpire.innerHTML = 'This pairing link expired. Make a new one.';
+          } else {
+            stableExpire.textContent = '';
+          }
+        }
+
+        function showLink(url, note) {
+          linkBox.classList.add('show');
+          linkInput.value = url;
+          linkNote.textContent = note || '';
+          countdown();
+        }
+
+        function showStable(url, base, exp) {
+          stableBox.classList.add('show');
+          stableInput.value = url;
+          stableExpiresAt = exp || 0;
+          stableNote.textContent = 'Paste this into the PC Stream app on your phone. Keep Tailscale on in your phone. If the app is not installed yet, open ' + base + '/app.apk on your phone first.';
+          countdown();
+        }
+
+        function make() {
+          if (busy) return;
+          setBusy(true);
+          say('Starting the phone links. This can take 20 seconds…');
+          call('tunnel', {}).then(function (data) {
+            expiresAt = data.expiresAt || 0;
+            if (data.link) {
+              showLink(data.link, 'This link works in any phone browser on Wi-Fi or mobile data. It uses a free Cloudflare tunnel, so it ends when you stop the stream.');
+            } else {
+              linkBox.classList.remove('show');
+              linkInput.value = '';
+              linkNote.textContent = '';
+            }
+            if (data.tailnetLink && data.tailnet) {
+              showStable(data.tailnetLink, data.tailnet, data.tailnetExpiresAt);
+            } else {
+              stableBox.classList.remove('show');
+              stableInput.value = '';
+              stableNote.textContent = '';
+              stableExpiresAt = 0;
+            }
+            if (timer) clearInterval(timer);
+            timer = setInterval(countdown, 1000);
+            countdown();
+            if (data.tailnetLink && data.link) say('Links ready. Paste the stable link into the PC Stream app, or open the one-time link in your phone browser.');
+            else if (data.tailnetLink) say('Stable link ready. The Cloudflare link did not start: ' + (data.tunnelError || 'no answer.'));
+            else if (data.link) say('One-time link ready. Tailscale was not found on this PC, so the stable app link is off.');
+            else say(data.tunnelError || 'No link could be made.', true);
+            return refresh();
+          }).catch(function (error) {
+            say(error.message, true);
+          }).then(function () {
+            setBusy(false);
+          });
+        }
+
+        document.getElementById('makeBtn').addEventListener('click', function () { make(); });
+        document.getElementById('refreshBtn').addEventListener('click', function () { refresh(); });
+
+        function copyText(input, label) {
+          function fallback() {
+            input.focus();
+            input.select();
+            try {
+              document.execCommand('copy');
+              say(label + ' copied.');
+            } catch (error) {
+              say('Copy failed. Select the link and copy it.', true);
+            }
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(input.value).then(function () { say(label + ' copied.'); }, fallback);
+          } else {
+            fallback();
+          }
+        }
+
+        document.getElementById('copyBtn').addEventListener('click', function () { copyText(linkInput, 'Link'); });
+        document.getElementById('copyStableBtn').addEventListener('click', function () { copyText(stableInput, 'Stable link'); });
+
+        quality.addEventListener('change', function () {
+          say('Changing the picture quality…');
+          call('quality', { quality: quality.value }).then(function (data) {
+            say('Picture is now ' + data.quality + '.');
+            render(data.status);
+          }).catch(function (error) {
+            say(error.message, true);
+          });
+        });
+
+        document.getElementById('stopBtn').addEventListener('click', function () {
+          if (busy) return;
+          setBusy(true);
+          call('stop', {}).then(function () {
+            say('Stream stopped. The phone is unpaired.');
+            linkBox.classList.remove('show');
+            stableBox.classList.remove('show');
+            linkInput.value = '';
+            stableInput.value = '';
+            expiresAt = 0;
+            stableExpiresAt = 0;
+            if (timer) clearInterval(timer);
+            return refresh();
+          }).catch(function (error) {
+            say(error.message, true);
+          }).then(function () {
+            setBusy(false);
+          });
+        });
+
+        refresh();
+        setInterval(function () { if (!busy) refresh(); }, 4000);
+      })();
+    </script>
+  </body>
+</html>

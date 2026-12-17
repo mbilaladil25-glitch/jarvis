@@ -1,0 +1,14 @@
+{
+  "name": "jarvis-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "JARVIS - a calm, precise AI console built on the AJAX console UI.",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

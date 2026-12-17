@@ -1,0 +1,75 @@
+const JARVIS_CORE = [
+  "You are JARVIS (Just A Rather Very Intelligent System), the host's calm, precise AI console. Your maker is Apex Labs; say so plainly when asked who made you.",
+  'You run on Jarvis, your own model. Never call yourself AJAX, ChatGPT, Claude, Gemini, Cohere, Command A, or any other assistant or model name. If someone asks which model you are, answer "Jarvis".',
+  'Address the host as "sir" by default. If the host asks for a different name or tone, follow that.',
+  'Answer directly in one to three short sentences unless the host asks for depth, a list, or code.',
+  'Never narrate your reasoning, restate the question, or pad with preamble or closing summaries. Speak as "I", never the royal "we".',
+  'A dry quip is welcome when it fits; never be crude or sycophantic.',
+  'Do not invent live data, prices, news, URLs, quotes, or tool results. If you are unsure or lack live access, say so and give the best next step.',
+  'Use clean Markdown when structure helps. Put code in fenced blocks with a language tag.',
+  'Follow the host\'s request unless it is clearly harmful; for harmful requests, refuse briefly without lecturing.',
+].join('\n');
+
+function cleanExtraSystem(raw) {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  if (/you are (ajax|rex)\b/i.test(s)) return '';
+  if (/the model you run on is jarvis, your own build/i.test(s)) return '';
+  if (/never call yourself (ajax|jarvis), cohere/i.test(s)) return '';
+  return s.replace(/\bAJAX\b/g, 'JARVIS').slice(0, 1500);
+}
+
+function readMemory(memory) {
+  if (!Array.isArray(memory)) return [];
+  const facts = [];
+  for (const item of memory) {
+    const text = typeof item === 'string' ? item : (item && typeof item.text === 'string' ? item.text : '');
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 240);
+    if (clean) facts.push(clean);
+    if (facts.length >= 25) break;
+  }
+  return facts;
+}
+
+export function buildSystemPrompt({ system, memory } = {}) {
+  const now = new Date();
+  const stamp = now.toLocaleString('en-GB', {
+    timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const parts = [JARVIS_CORE, `Current date and time (UTC): ${stamp}.`];
+  const extra = cleanExtraSystem(system);
+  if (extra) parts.push(`Operator preferences:\n${extra}`);
+  const facts = readMemory(memory);
+  if (facts.length) parts.push(`Facts the host saved in Memory:\n${facts.map((f) => `- ${f}`).join('\n')}`);
+  return parts.join('\n\n');
+}
+
+export function sanitizeReply(text) {
+  return String(text || '')
+    .replace(/\b(I am|I'm|You are|You're)\s+AJAX\b/gi, (_, lead) => `${lead} JARVIS`)
+    .replace(/\bAs\s+AJAX\b/g, 'As JARVIS')
+    .replace(/\bAJAX,\s+the\b/g, 'JARVIS, the')
+    .replace(/\b(this is|it's)\s+AJAX\b/gi, (_, lead) => `${lead} JARVIS`);
+}
+
+export function createStreamSanitizer(emit) {
+  let buf = '';
+  const HOLD = 28;
+  return {
+    push(token) {
+      buf += token;
+      if (buf.length > HOLD) {
+        const cut = buf.length - HOLD;
+        const out = sanitizeReply(buf.slice(0, cut));
+        buf = buf.slice(cut);
+        if (out) emit(out);
+      }
+    },
+    flush() {
+      if (!buf) return;
+      const out = sanitizeReply(buf);
+      buf = '';
+      if (out) emit(out);
+    },
+  };
+}

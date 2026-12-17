@@ -1,0 +1,11 @@
+export const VERSION = '1.0.0';
+export const SERVICE_NAME = 'jarvis';
+export const PORT = Number(process.env.PORT) || 10000;
+export const REGION = process.env.RENDER_REGION || 'oregon';
+export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');
+export const UPSTREAM_PROVIDER = process.env.JARVIS_UPSTREAM_PROVIDER || 'helix';
+export const UPSTREAM_MODEL = process.env.JARVIS_UPSTREAM_MODEL || 'cohere/command-a';
+export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, '');
+export const MODEL_KEY = process.env.JARVIS_MODEL_KEY || '';
+export const MODEL_NAME = process.env.JARVIS_MODEL || '';
+export const JARVIS_PROVIDER = (process.env.JARVIS_PROVIDER || '').toLowerCase();

@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.jolpi.ca; object-src 'none'; base-uri 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050607" />
+    <meta name="description" content="F1 race intelligence, standings, schedule, garage and race engineer from JARVIS." />
+    <title>F1 // RACE CONTROL · JARVIS</title>
+    <link rel="stylesheet" href="./boot.css" />
+    <link rel="stylesheet" href="./f1.css" />
+    <link rel="stylesheet" href="./web-f1.css?v=rex-f1-travel-20261114" />
+    <link rel="stylesheet" href="../tab-drag.css?v=rex-tabs-20261114" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <canvas id="field" aria-hidden="true"></canvas>
+      <div class="ambient-grid" aria-hidden="true"></div>
+      <div class="ambient-wash" aria-hidden="true"></div>
+
+      <header class="titlebar">
+        <div class="tb-brand">
+          <span class="tb-word">JARVIS</span>
+          <span class="tb-slash">//</span>
+          <span class="tb-sub">F1 RACE CONTROL</span>
+        </div>
+
+        <div class="tb-center" aria-hidden="true">
+          <span>F1 // 2026</span>
+          <span class="tb-rule"></span>
+          <span id="clock">00:00:00</span>
+        </div>
+
+        <div class="tb-right">
+          <div class="tb-state" aria-live="polite">
+            <span class="state-light"></span>
+            <span id="stateLabel">STANDBY</span>
+          </div>
+          <nav class="web-mode-tabs" aria-label="JARVIS modes">
+            <a class="web-mode-tab" href="/">JARVIS</a>
+            <a class="web-mode-tab web-mode-tab--agents" href="/?workspace=agents" aria-label="Open the agent workspace">AGENTS</a>
+            <a class="web-mode-tab web-mode-tab--flights" href="/?panel=flights" aria-label="Open live flights">FLIGHTS</a>
+            <a class="web-mode-tab web-mode-tab--tickets" href="/?panel=tickets" aria-label="Open the ticket scanner">TICKETS</a>
+            <a class="web-mode-tab is-active" href="/f1/" aria-current="page" aria-label="F1 race control">F1</a>
+          </nav>
+          <img class="tb-f1-logo tb-f1-logo--right" src="./f1-logo.svg" alt="" aria-hidden="true" draggable="false" />
+          <button type="button" class="f1-close" id="f1Close" aria-label="Close F1 and return to JARVIS" title="Close F1">
+            <span class="f1-close-label">CLOSE</span>
+            <span class="f1-close-x" aria-hidden="true">×</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="shell">
+        <section class="race-zone" aria-label="Formula 1 race control">
+          <article class="f1-card" id="f1Card" data-sync="idle" data-tab="dashboard" aria-label="F1 race dashboard">
+            <header class="f1-head">
+              <div class="f1-badge">
+                <span class="f1-mark" aria-hidden="true"><span>F1</span></span>
+                <div class="f1-title-wrap">
+                  <span class="f1-kicker">RACE CONTROL // F1 FEED</span>
+                  <h2 class="f1-title" id="f1Season">SEASON 2026</h2>
+                </div>
+              </div>
+              <div class="f1-tools">
+                <div class="f1-sync" id="f1SyncWrap" data-sync="idle" role="status" aria-live="polite">
+                  <i aria-hidden="true"></i>
+                  <span id="f1Sync">SYNCING</span>
+                </div>
+                <button type="button" class="f1-refresh" id="f1Refresh" title="Refresh F1 data" aria-label="Refresh F1 data">
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M13.2 8a5.2 5.2 0 1 1-1.9-4" />
+                    <path d="M13.3 2.4v3.2H10" />
+                  </svg>
+                </button>
+              </div>
+            </header>
+
+            <div class="f1-mode-strip" id="f1ModeStrip" hidden aria-live="polite">
+              <span class="f1-mode-number" aria-hidden="true">1</span>
+              <span class="f1-mode-kicker">VERSTAPPEN MODE</span>
+              <strong class="f1-mode-driver">MAX VERSTAPPEN</strong>
+              <span class="f1-mode-meta" id="f1ModeMeta">AWAITING STANDINGS</span>
+            </div>
+
+            <p class="f1-alert" id="f1Alert" role="alert" hidden></p>
+
+            <div class="f1-next" id="f1Next" hidden>
+              <div class="next-left">
+                <span class="next-label">NEXT ROUND</span>
+                <span class="next-name" id="f1NextName">NEXT GRAND PRIX</span>
+                <span class="next-when" id="f1NextWhen">DATE TBC</span>
+              </div>
+              <div class="next-right">
+                <span class="next-count" id="f1NextCountdown">TBC</span>
+                <span class="next-cap">TO LIGHTS OUT</span>
+              </div>
+            </div>
+
+            <nav class="f1-tabs" role="tablist" aria-label="F1 views">
+              <button type="button" class="f1-tab is-active" id="f1TabDashboard" role="tab" aria-selected="true" aria-controls="f1PanelDashboard" data-f1-tab="dashboard" tabindex="0">DASHBOARD</button>
+              <button type="button" class="f1-tab" id="f1TabLatest" role="tab" aria-selected="false" aria-controls="f1PanelLatest" data-f1-tab="latest" tabindex="-1">LATEST</button>
+              <button type="button" class="f1-tab" id="f1TabStandings" role="tab" aria-selected="false" aria-controls="f1PanelStandings" data-f1-tab="standings" tabindex="-1">STANDINGS</button>
+              <button type="button" class="f1-tab" id="f1TabSchedule" role="tab" aria-selected="false" aria-controls="f1PanelSchedule" data-f1-tab="schedule" tabindex="-1">SCHEDULE</button>
+              <button type="button" class="f1-tab" id="f1TabGarage" role="tab" aria-selected="false" aria-controls="f1PanelGarage" data-f1-tab="garage" tabindex="-1">GARAGE</button>
+              <button type="button" class="f1-tab" id="f1TabAnatomy" role="tab" aria-selected="false" aria-controls="f1PanelAnatomy" data-f1-tab="anatomy" tabindex="-1">ANATOMY</button>
+              <button type="button" class="f1-tab" id="f1TabEngineer" role="tab" aria-selected="false" aria-controls="f1PanelEngineer" data-f1-tab="engineer" tabindex="-1">ENGINEER</button>
+              <button type="button" class="f1-tab" id="f1TabWatch" role="tab" aria-selected="false" aria-controls="f1PanelWatch" data-f1-tab="watch" tabindex="-1">WATCH</button>
+              <button type="button" class="f1-tab-close" id="f1TabClose" data-tab-close="1" aria-label="Close F1 and return to JARVIS" title="Close F1">
+                <span aria-hidden="true">×</span>
+              </button>
+            </nav>
+
+            <div class="f1-panels">
+              <section class="f1-panel" id="f1PanelDashboard" role="tabpanel" aria-labelledby="f1TabDashboard" data-f1-panel="dashboard">
+                <div class="dash-grid">
+                  <article class="dash-card dash-card-next">
+                    <div class="dash-kicker">NEXT ROUND <span id="dashRound">R—</span></div>
+                    <h3 class="dash-name" id="dashNextName">NEXT GRAND PRIX</h3>
+                    <p class="dash-meta" id="dashNextWhen">DATE TBC</p>
+                    <div class="dash-count" id="dashCountdown">TBC</div>
+                    <p class="dash-cap">TO LIGHTS OUT</p>
+                    <button type="button" class="dash-link" data-dash-go="schedule">FULL CALENDAR <span>→</span></button>
+                  </article>
+                  <article class="dash-card">
+                    <div class="dash-kicker">TITLE FIGHT</div>
+                    <ol class="dash-list" id="dashDrivers"><li class="feed-empty">LINKING FEED…</li></ol>
+                    <button type="button" class="dash-link" data-dash-go="standings">ALL STANDINGS <span>→</span></button>
+                  </article>
+                  <article class="dash-card">
+                    <div class="dash-kicker">CONSTRUCTORS <span>TOP 5</span></div>
+                    <ol class="dash-list" id="dashConstructors"><li class="feed-empty">LINKING FEED…</li></ol>
+                    <button type="button" class="dash-link" data-dash-go="standings">ALL STANDINGS <span>→</span></button>
+                  </article>
+                  <article class="dash-card dash-card-form">
+                    <div class="dash-kicker">RECENT FORM <span>LAST 5</span></div>
+                    <div class="form-head" aria-hidden="true"><span>DRIVER</span><span>OLD → NEW</span></div>
+                    <div class="form-list" id="dashForm"><p class="feed-empty">LINKING FEED…</p></div>
+                    <button type="button" class="dash-link" data-dash-go="latest">LAST RESULT <span>→</span></button>
+                  </article>
+                  <article class="dash-card">
+                    <div class="dash-kicker">LAST RACE <span id="dashLastRound">ROUND —</span></div>
+                    <h3 class="dash-name dash-name-small" id="dashLastRace">—</h3>
+                    <ol class="dash-list" id="dashPodium"><li class="feed-empty">LINKING FEED…</li></ol>
+                    <button type="button" class="dash-link" data-dash-go="latest">FULL RESULT <span>→</span></button>
+                  </article>
+                  <article class="dash-card">
+                    <div class="dash-kicker">UP NEXT</div>
+                    <ol class="dash-list" id="dashUpcoming"><li class="feed-empty">LINKING FEED…</li></ol>
+                    <button type="button" class="dash-link" data-dash-go="watch">OFFICIAL WATCH <span>→</span></button>
+                  </article>
+                </div>
+              </section>
+              <section class="f1-panel" id="f1PanelLatest" role="tabpanel" aria-labelledby="f1TabLatest" data-f1-panel="latest" hidden>
+                <div class="race-head">
+                  <span class="race-round" id="f1Round">ROUND —</span>
+                  <span class="race-country" id="f1Country">—</span>
+                  <span class="race-date" id="f1RaceDate"></span>
+                </div>
+                <h3 class="race-name" id="f1Race">Awaiting race data</h3>
+                <p class="race-meta" id="f1Circuit">LINKING JOLPICA F1 FEED</p>
+                <div class="recent-row">
+                  <span class="recent-label">RECENT</span>
+                  <div class="prev-races" id="f1Previous" aria-label="Recent race winners"></div>
+                </div>
+                <ol class="result-list" id="f1Results" aria-label="Latest race classification">
+                  <li class="feed-empty">LINKING FEED…</li>
+                </ol>
+              </section>
+
+              <section class="f1-panel" id="f1PanelStandings" role="tabpanel" aria-labelledby="f1TabStandings" data-f1-panel="standings" hidden>
+                <div class="standings-wrap">
+                  <div class="standings-col">
+                    <div class="panel-label">DRIVERS</div>
+                    <ol class="standing-list" id="f1Drivers" aria-label="Driver championship">
+                      <li class="feed-empty">LINKING FEED…</li>
+                    </ol>
+                  </div>
+                  <div class="standings-col">
+                    <div class="panel-label">CONSTRUCTORS</div>
+                    <ol class="standing-list" id="f1Teams" aria-label="Constructor championship">
+                      <li class="feed-empty">LINKING FEED…</li>
+                    </ol>
+                  </div>
+                </div>
+              </section>
+
+              <section class="f1-panel" id="f1PanelSchedule" role="tabpanel" aria-labelledby="f1TabSchedule" data-f1-panel="schedule" hidden>
+                <div class="schedule-head">
+                  <p class="garage-lede">2026 CALENDAR · RACE START</p>
+                  <span class="schedule-note" id="f1ScheduleNote">AWAITING FEED</span>
+                </div>
+                <ol class="schedule-list" id="f1Schedule" aria-label="2026 race schedule">
+                  <li class="feed-empty">LINKING FEED…</li>
+                </ol>
+              </section>
+
+              <section class="f1-panel" id="f1PanelGarage" role="tabpanel" aria-labelledby="f1TabGarage" data-f1-panel="garage" hidden>
+                <div class="garage-head">
+                  <p class="garage-lede">2026 GRID · CHASSIS / POWER UNIT</p>
+                  <span class="garage-note" id="f1GarageNote">SPEC LOCKED</span>
+                </div>
+                <div class="garage-grid" id="f1Cars">
+                  <p class="feed-empty">LOADING GARAGE…</p>
+                </div>
+              </section>
+
+              <section class="f1-panel anatomy-panel" id="f1PanelAnatomy" role="tabpanel" aria-labelledby="f1TabAnatomy" data-f1-panel="anatomy" hidden>
+                <div class="anatomy-head">
+                  <div>
+                    <p class="anatomy-kicker">F1 // CAR ANATOMY</p>
+                    <h3 class="anatomy-title">THE 2026 MACHINE, DISMANTLED</h3>
+                  </div>
+                  <a class="anatomy-source" href="https://f1-anatomy.netlify.app/" target="_blank" rel="noopener noreferrer">FULL 3D STUDY ↗</a>
+                </div>
+                <div class="anatomy-layout">
+                  <aside class="anatomy-systems" aria-label="Car systems">
+                    <div class="anatomy-kicker">SYSTEMS</div>
+                    <div class="anatomy-systems-list" id="anatomySystems"></div>
+                    <p class="anatomy-note">GENERIC 2026 SPEC<br />NOT A TEAM CAR</p>
+                  </aside>
+                  <div class="anatomy-stage">
+                    <div class="anatomy-stage-top"><span id="anatomyStageLabel">01 // AERODYNAMICS</span><span id="anatomyStageCount">01 / 10</span></div>
+                    <svg class="anatomy-svg" id="anatomyCar" viewBox="0 0 900 340" role="img" aria-labelledby="anatomySvgTitle">
+                      <title id="anatomySvgTitle">Side-view Formula 1 car anatomy with selectable systems</title>
+                      <defs>
+                        <linearGradient id="anBody" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stop-color="#f32118" />
+                          <stop offset="0.52" stop-color="#a70a04" />
+                          <stop offset="1" stop-color="#3b0503" />
+                        </linearGradient>
+                        <linearGradient id="anCarbon" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stop-color="#2a3036" />
+                          <stop offset="1" stop-color="#101317" />
+                        </linearGradient>
+                        <pattern id="anGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+                          <path d="M30 0H0V30" fill="none" stroke="#ffffff" stroke-opacity="0.045" />
+                        </pattern>
+                      </defs>
+                      <rect width="900" height="340" fill="url(#anGrid)" />
+                      <ellipse class="an-shadow" cx="460" cy="302" rx="350" ry="14" />
+
+                      <g class="an-part" data-anatomy-part="floor">
+                        <path class="an-floor" d="M160 251 L238 238 L742 238 L850 256 L788 270 L244 270 L184 262 Z" />
+                        <path class="an-carbon" d="M180 261 L250 275 L327 283 L286 302 L185 282 Z" />
+                        <path class="an-line" d="M264 257 L746 256" />
+                        <g class="an-pin" transform="translate(680 248)"><circle r="12" /><text>03</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="gearbox">
+                        <path class="an-carbon" d="M166 189 Q204 167 254 171 L283 194 L277 231 L178 234 Z" />
+                        <path class="an-body-dark" d="M185 200 L250 190 L263 207 L190 221 Z" />
+                        <path class="an-line" d="M198 228 L258 219 M213 191 L218 169" />
+                        <g class="an-pin" transform="translate(218 199)"><circle r="12" /><text>06</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="power-unit">
+                        <path class="an-body" d="M242 209 Q262 169 330 154 L423 157 L474 185 L456 222 L350 232 L270 230 Z" />
+                        <path class="an-carbon" d="M285 180 L348 171 L390 181 L384 210 L298 214 Z" />
+                        <path class="an-line" d="M308 198 H372 M323 181 V210 M348 176 V211" />
+                        <g class="an-pin" transform="translate(337 194)"><circle r="12" /><text>04</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="cooling">
+                        <path class="an-carbon" d="M386 177 Q433 166 486 176 L500 211 L394 223 Z" />
+                        <path class="an-louvre" d="M413 182 L473 178 M407 190 L480 184 M401 198 L486 191 M398 206 L488 199" />
+                        <path class="an-body-dark" d="M360 220 L500 210 L505 224 L380 233 Z" />
+                        <g class="an-pin" transform="translate(445 192)"><circle r="12" /><text>05</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="cockpit">
+                        <path class="an-body-light" d="M420 170 Q455 139 519 134 L590 153 L627 188 L532 203 L454 197 Z" />
+                        <path class="an-cockpit" d="M483 154 Q510 144 541 152 L558 178 L501 183 Z" />
+                        <path class="an-halo" d="M475 158 Q506 119 562 145" />
+                        <path class="an-halo" d="M562 145 L574 164" />
+                        <path class="an-glass" d="M497 158 Q512 151 530 157 L540 170 L502 174 Z" />
+                        <g class="an-pin" transform="translate(532 134)"><circle r="12" /><text>08</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="suspension">
+                        <path class="an-susp" d="M300 220 L328 207 L500 204 M310 245 L340 226 L505 220" />
+                        <path class="an-susp" d="M590 210 L680 216 L736 228 M600 228 L690 238 L736 238" />
+                        <g class="an-pin" transform="translate(505 231)"><circle r="12" /><text>07</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="rear-wing">
+                        <path class="an-carbon" d="M62 103 Q112 84 181 94 L190 106 Q129 98 68 119 Z" />
+                        <path class="an-body" d="M75 124 Q130 108 184 118 L182 134 Q128 125 84 143 Z" />
+                        <path class="an-carbon" d="M115 135 L134 132 L143 182 L126 184 Z" />
+                        <path class="an-line" d="M72 112 L187 108" />
+                        <g class="an-pin" transform="translate(126 98)"><circle r="12" /><text>02</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="front-wing">
+                        <path class="an-body" d="M592 183 Q705 190 778 200 L768 215 L631 207 L580 194 Z" />
+                        <path class="an-carbon" d="M780 193 Q825 179 875 186 L880 201 Q835 194 795 211 Z" />
+                        <path class="an-body" d="M760 211 Q810 198 865 205 L870 219 Q818 211 775 226 Z" />
+                        <path class="an-carbon" d="M765 186 L780 186 L760 224 L745 224 Z" />
+                        <g class="an-pin" transform="translate(839 203)"><circle r="12" /><text>01</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="tyres">
+                        <circle class="an-tyre" cx="254" cy="238" r="57" />
+                        <circle class="an-tyre-line" cx="254" cy="238" r="48" />
+                        <circle class="an-rim" cx="254" cy="238" r="28" />
+                        <circle class="an-hub" cx="254" cy="238" r="7" />
+                        <circle class="an-tyre" cx="736" cy="238" r="57" />
+                        <circle class="an-tyre-line" cx="736" cy="238" r="48" />
+                        <circle class="an-rim" cx="736" cy="238" r="28" />
+                        <circle class="an-hub" cx="736" cy="238" r="7" />
+                        <g class="an-pin" transform="translate(254 185)"><circle r="12" /><text>10</text></g>
+                      </g>
+
+                      <g class="an-part" data-anatomy-part="brakes">
+                        <circle class="an-brake" cx="254" cy="238" r="23" />
+                        <circle class="an-brake" cx="736" cy="238" r="23" />
+                        <path class="an-brake-line" d="M231 238 H277 M713 238 H759" />
+                        <g class="an-pin" transform="translate(756 238)"><circle r="12" /><text>09</text></g>
+                      </g>
+                    </svg>
+                    <p class="anatomy-hint">SELECT A SYSTEM · CLICK THE CAR · PREV / NEXT</p>
+                  </div>
+                  <aside class="anatomy-detail" id="anatomyDetail" aria-live="polite">
+                    <div class="anatomy-detail-top"><span id="anatomyCategory">AERODYNAMICS</span><span id="anatomyNumber">01</span></div>
+                    <h3 class="anatomy-name" id="anatomyName">FRONT WING</h3>
+                    <p class="anatomy-desc" id="anatomyDesc">The first surface to meet the air, shaping front-end load and the wake that feeds the floor and sidepods.</p>
+                    <div class="anatomy-effect"><span>TRACK EFFECT</span><strong id="anatomyEffect">FRONT GRIP / TURN-IN</strong></div>
+                    <div class="anatomy-controls">
+                      <button type="button" id="anatomyPrev">← PREV</button>
+                      <button type="button" id="anatomyNext">NEXT →</button>
+                    </div>
+                  </aside>
+                </div>
+              </section>
+
+              <section class="f1-panel eng-panel" id="f1PanelEngineer" role="tabpanel" aria-labelledby="f1TabEngineer" data-f1-panel="engineer" hidden>
+                <div class="eng-brief">
+                  <div class="eng-brief-top">
+                    <span class="eng-kicker">JARVIS // RACE ENGINEER</span>
+                    <span class="eng-status" id="engStatus" data-state="waiting">LINKING</span>
+                  </div>
+                  <p class="eng-brief-line" id="engBrief">PULLING F1 CONTEXT…</p>
+                  <p class="eng-next" id="engNext">DRIVERS / CONSTRUCTORS / NEXT ROUND</p>
+                </div>
+
+                <div class="eng-bar">
+                  <label class="eng-select-wrap">
+                    <span>CAR</span>
+                    <select class="eng-select" id="engCar" aria-label="Select a car" disabled>
+                      <option value="">LINKING FEED…</option>
+                    </select>
+                  </label>
+                  <button type="button" class="eng-reset" id="engReset">RESET</button>
+                </div>
+
+                <section class="car-map" id="carMap" data-state="idle" data-highlight="" aria-label="3D car fault map">
+                  <div class="car-map-head">
+                    <span class="car-map-kicker">JARVIS // 3D CAR MAP</span>
+                    <span class="car-map-team" id="carMapTeam">AWAITING CAR</span>
+                  </div>
+                  <div class="car-map-stage">
+                    <svg class="car-map-svg" viewBox="0 0 440 154" role="img" aria-labelledby="carMapTitle">
+                      <title id="carMapTitle">Isometric map of the selected Formula 1 car</title>
+                      <ellipse class="cm-shadow" cx="232" cy="132" rx="188" ry="16" />
+                      <g class="cm-grid-lines" aria-hidden="true">
+                        <path d="M38 136 L404 136 M60 121 L382 121 M84 106 L358 106" />
+                        <path d="M102 145 L56 123 M156 145 L110 123 M210 145 L164 123 M264 145 L218 123 M318 145 L272 123 M372 145 L326 123" />
+                      </g>
+                      <g class="cm-wheel cm-wheel-far">
+                        <ellipse cx="138" cy="62" rx="26" ry="14" transform="rotate(-10 138 62)" />
+                        <ellipse class="cm-rim" cx="138" cy="62" rx="15" ry="8" transform="rotate(-10 138 62)" />
+                        <ellipse cx="342" cy="62" rx="26" ry="14" transform="rotate(-10 342 62)" />
+                        <ellipse class="cm-rim" cx="342" cy="62" rx="15" ry="8" transform="rotate(-10 342 62)" />
+                      </g>
+                      <g class="cm-rear-wing">
+                        <path class="cm-carbon" d="M52 60 L96 47 L110 55 L66 70 Z" />
+                        <path class="cm-carbon" d="M66 62 L76 59 L76 94 L66 98 Z" />
+                        <path class="cm-carbon" d="M98 50 L110 46 L110 78 L98 82 Z" />
+                        <path class="cm-paint" d="M70 66 L92 59 L98 65 L76 72 Z" />
+                      </g>
+                      <path class="cm-floor" d="M122 108 L158 94 L318 94 L350 108 L318 122 L156 122 Z" />
+                      <path class="cm-paint-dark" d="M121 99 L165 89 L205 94 L204 108 L160 118 L122 108 Z" />
+                      <path class="cm-paint" d="M116 86 L166 70 L214 76 L218 98 L164 110 L116 102 Z" />
+                      <path class="cm-paint" d="M174 80 L254 69 L310 83 L296 98 L208 106 L170 98 Z" />
+                      <path class="cm-paint-light" d="M136 76 L194 60 L236 66 L242 82 L200 90 L150 88 Z" />
+                      <path class="cm-carbon" d="M228 66 L246 64 L252 76 L236 82 Z" />
+                      <path class="cm-paint-light" d="M284 80 L385 80 L414 88 L388 96 L294 92 Z" />
+                      <path class="cm-white" d="M380 83 L404 84 L414 89 L394 93 L378 91 Z" />
+                      <path class="cm-carbon" d="M338 76 L410 79 L428 88 L374 94 Z" />
+                      <path class="cm-carbon" d="M336 108 L408 98 L430 108 L388 120 L342 116 Z" />
+                      <path class="cm-paint" d="M350 82 L404 84 L416 88 L370 92 Z" />
+                      <g class="cm-suspension">
+                        <path d="M154 92 L132 110 M160 88 L150 104 M320 92 L348 106 M328 86 L340 102" />
+                      </g>
+                      <g class="cm-cockpit">
+                        <path class="cm-carbon" d="M258 79 L286 72 L312 78 L316 88 L292 96 L264 92 Z" />
+                        <ellipse class="cm-helmet" cx="288" cy="76" rx="7" ry="6" />
+                        <path class="cm-halo" d="M260 78 Q280 52 306 70" />
+                        <path class="cm-halo" d="M306 70 L310 84" />
+                      </g>
+                      <g class="cm-wheel cm-wheel-near">
+                        <ellipse cx="130" cy="112" rx="29" ry="16" transform="rotate(-10 130 112)" />
+                        <ellipse class="cm-rim" cx="130" cy="112" rx="17" ry="9" transform="rotate(-10 130 112)" />
+                        <ellipse cx="348" cy="108" rx="29" ry="16" transform="rotate(-10 348 108)" />
+                        <ellipse class="cm-rim" cx="348" cy="108" rx="17" ry="9" transform="rotate(-10 348 108)" />
+                      </g>
+                      <g class="cm-zone" data-part="front-wing">
+                        <path class="cm-zone-fill" d="M338 76 L410 79 L428 88 L374 94 Z" />
+                        <path class="cm-zone-fill" d="M336 108 L408 98 L430 108 L388 120 L342 116 Z" />
+                      </g>
+                      <g class="cm-zone" data-part="rear-wing">
+                        <path class="cm-zone-fill" d="M52 60 L96 47 L110 55 L66 70 Z" />
+                        <path class="cm-zone-fill" d="M66 62 L76 59 L76 94 L66 98 Z" />
+                        <path class="cm-zone-fill" d="M98 50 L110 46 L110 78 L98 82 Z" />
+                      </g>
+                      <g class="cm-zone" data-part="floor">
+                        <path class="cm-zone-fill" d="M140 108 L312 102 L338 112 L316 126 L168 128 L134 116 Z" />
+                      </g>
+                      <g class="cm-zone" data-part="power-unit">
+                        <path class="cm-zone-fill" d="M132 68 L200 58 L240 66 L246 84 L200 96 L150 92 Z" />
+                      </g>
+                      <g class="cm-zone" data-part="gearbox">
+                        <path class="cm-zone-fill" d="M104 78 L154 68 L174 76 L170 96 L124 104 L102 94 Z" />
+                      </g>
+                      <g class="cm-zone" data-part="steering">
+                        <path class="cm-zone-fill" d="M258 64 L310 62 L324 78 L304 94 L266 94 Z" />
+                        <path class="cm-zone-ring-line" d="M260 78 Q280 52 306 70" />
+                      </g>
+                      <g class="cm-zone" data-part="brakes">
+                        <circle class="cm-zone-ring" cx="138" cy="62" r="8" />
+                        <circle class="cm-zone-ring" cx="342" cy="62" r="8" />
+                        <circle class="cm-zone-ring" cx="130" cy="112" r="9" />
+                        <circle class="cm-zone-ring" cx="348" cy="108" r="9" />
+                      </g>
+                      <g class="cm-zone" data-part="tyres">
+                        <ellipse class="cm-zone-tyre" cx="138" cy="62" rx="26" ry="14" transform="rotate(-10 138 62)" />
+                        <ellipse class="cm-zone-tyre" cx="342" cy="62" rx="26" ry="14" transform="rotate(-10 342 62)" />
+                        <ellipse class="cm-zone-tyre" cx="130" cy="112" rx="29" ry="16" transform="rotate(-10 130 112)" />
+                        <ellipse class="cm-zone-tyre" cx="348" cy="108" rx="29" ry="16" transform="rotate(-10 348 108)" />
+                      </g>
+                      <g class="cm-zone cm-zone--lines" data-part="suspension">
+                        <path class="cm-zone-line" d="M154 92 L132 110 M160 88 L150 104 M320 92 L348 106 M328 86 L340 102" />
+                      </g>
+                    </svg>
+                    <div class="car-map-caption" aria-live="polite">
+                      <span class="car-map-zone-label">FAULT ZONE</span>
+                      <strong class="car-map-zone" id="carMapZone">NO FAULT MAPPED</strong>
+                      <span class="car-map-hint" id="carMapHint">DIAGNOSE A SYMPTOM TO HIGHLIGHT THE REPAIR AREA</span>
+                    </div>
+                  </div>
+                </section>
+
+                <div class="eng-quick" id="engQuick" aria-label="Quick symptoms">
+                  <button type="button" data-symptom="understeer">UNDERSTEER</button>
+                  <button type="button" data-symptom="oversteer">OVERSTEER</button>
+                  <button type="button" data-symptom="braking">BRAKING</button>
+                  <button type="button" data-symptom="traction">TRACTION</button>
+                  <button type="button" data-symptom="tyres">TYRES</button>
+                  <button type="button" data-symptom="power">POWER</button>
+                  <button type="button" data-symptom="damage">DAMAGE</button>
+                  <button type="button" data-symptom="strategy">STRATEGY</button>
+                </div>
+
+                <form class="eng-form" id="engForm">
+                  <input class="eng-input" id="engInput" type="text" maxlength="180" placeholder="Describe the problem — front washes out, rear steps out, brakes lock…" autocomplete="off" spellcheck="false" aria-label="Describe the car problem" />
+                  <button type="submit" class="eng-go">DIAGNOSE</button>
+                </form>
+
+                <div class="eng-output" id="engOutput" role="status" aria-live="polite">
+                  <p class="eng-idle-title">Tell me what the car is doing.</p>
+                  <p class="eng-idle-copy">I’ll turn it into checks, setup changes and a radio call. Pick a symptom above or describe it below.</p>
+                  <ul class="eng-hint-list">
+                    <li>“Front washes out in slow corners”</li>
+                    <li>“Rear steps out on throttle”</li>
+                    <li>“Brakes lock on entry”</li>
+                  </ul>
+                </div>
+
+                <p class="eng-safety">TRACKSIDE GUIDANCE ONLY · STOP FOR SMOKE, FIRE, FLUID LOSS OR STRUCTURAL DAMAGE</p>
+              </section>
+
+              <section class="f1-panel watch-panel" id="f1PanelWatch" role="tabpanel" aria-labelledby="f1TabWatch" data-f1-panel="watch" hidden>
+                <div class="watch-head">
+                  <p class="garage-lede">OFFICIAL F1 VIEWING</p>
+                  <span class="watch-status" id="watchStatus" role="status" aria-live="polite">READY</span>
+                </div>
+                <p class="watch-lede">Free live timing, official broadcaster routes and verified legal free-to-watch services. All free streams are local and geo-blocked.</p>
+                <div class="watch-free-group">
+                  <div class="watch-free-head"><span>FREE TO WATCH</span><span>ALL-SEASON · LEGAL</span></div>
+                  <div class="watch-free-list">
+                    <div class="watch-source">
+                      <span class="watch-source-country">AUSTRIA</span>
+                      <span class="watch-source-name">
+                        <button type="button" data-watch="orf" aria-label="Open ORF ON, Austria, German, live">ORF ON</button>
+                        <button type="button" data-watch="servus" aria-label="Open ServusTV, Austria, German, live">SERVUS</button>
+                      </span>
+                      <span class="watch-source-meta">GERMAN</span>
+                      <span class="watch-source-badge is-live">LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">BELGIUM</span>
+                      <span class="watch-source-name"><button type="button" data-watch="rtbf" aria-label="Open RTBF Auvio, Belgium, French, live">RTBF AUVIO</button></span>
+                      <span class="watch-source-meta">FRENCH</span>
+                      <span class="watch-source-badge is-live">LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">LUXEMBOURG</span>
+                      <span class="watch-source-name"><button type="button" data-watch="rtl" aria-label="Open RTL Play, Luxembourg, Luxembourgish, live">RTL PLAY</button></span>
+                      <span class="watch-source-meta">LUXEMBOURGISH</span>
+                      <span class="watch-source-badge is-live">LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">HUNGARY</span>
+                      <span class="watch-source-name"><button type="button" data-watch="m4" aria-label="Open M4 Sport, Hungary, Hungarian, live">M4 SPORT</button></span>
+                      <span class="watch-source-meta">HUNGARIAN</span>
+                      <span class="watch-source-badge is-live">LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">SWITZERLAND</span>
+                      <span class="watch-source-name">
+                        <button type="button" data-watch="srf" aria-label="Open SRF, Switzerland, German, live">SRF</button>
+                        <button type="button" data-watch="rts" aria-label="Open RTS, Switzerland, French, live">RTS</button>
+                        <button type="button" data-watch="rsi" aria-label="Open RSI, Switzerland, Italian, live">RSI</button>
+                      </span>
+                      <span class="watch-source-meta">DE/FR/IT</span>
+                      <span class="watch-source-badge is-live">LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">BRAZIL</span>
+                      <span class="watch-source-name"><button type="button" data-watch="globo" aria-label="Open Globo, Brazil, Portuguese, 15 races live">GLOBO</button></span>
+                      <span class="watch-source-meta">PORTUGUESE</span>
+                      <span class="watch-source-badge is-live">15 LIVE</span>
+                    </div>
+                    <div class="watch-source">
+                      <span class="watch-source-country">UK</span>
+                      <span class="watch-source-name"><button type="button" data-watch="channel4" aria-label="Open Channel 4, UK, English, highlights">CHANNEL 4</button></span>
+                      <span class="watch-source-meta">ENGLISH</span>
+                      <span class="watch-source-badge is-highlights">HIGHLIGHTS</span>
+                    </div>
+                  </div>
+                  <p class="watch-source-note">GEO-BLOCKED TO EACH COUNTRY · FREE AT POINT OF ACCESS · SWISS: QUALI + RACE · GLOBO: 15/23 LIVE + HIGHLIGHTS · UK: BRITISH GP LIVE</p>
+                </div>
+                <div class="watch-grid">
+                  <button type="button" class="watch-card" data-watch="timing" aria-label="Open official F1 live timing">
+                    <span class="watch-card-top"><b>F1 LIVE TIMING</b><i class="watch-free">FREE</i></span>
+                    <span class="watch-desc">Official leaderboard, telemetry and session timing.</span>
+                    <span class="watch-open">OPEN FORMULA1.COM ↗</span>
+                  </button>
+                  <button type="button" class="watch-card" data-watch="where" aria-label="Open official F1 broadcaster information">
+                    <span class="watch-card-top"><b>WHERE TO WATCH</b><i class="watch-free">BROADCAST</i></span>
+                    <span class="watch-desc">Official country-by-country broadcaster lookup.</span>
+                    <span class="watch-open">FIND A CHANNEL ↗</span>
+                  </button>
+                  <button type="button" class="watch-card" data-watch="f1tv" aria-label="Open official F1 TV">
+                    <span class="watch-card-top"><b>F1 TV</b><i class="watch-paid">SUBSCRIPTION</i></span>
+                    <span class="watch-desc">Official live race video and onboards where available.</span>
+                    <span class="watch-open">OPEN F1 TV ↗</span>
+                  </button>
+                  <button type="button" class="watch-card" data-watch="youtube" aria-label="Open official Formula 1 YouTube">
+                    <span class="watch-card-top"><b>F1 YOUTUBE</b><i class="watch-free">FREE</i></span>
+                    <span class="watch-desc">Official highlights, recaps and onboard clips.</span>
+                    <span class="watch-open">OPEN YOUTUBE ↗</span>
+                  </button>
+                </div>
+                <p class="watch-note">OFFICIAL LINKS ONLY · JARVIS DOES NOT BUNDLE OR LINK UNOFFICIAL RACE STREAMS</p>
+              </section>
+            </div>
+
+            <footer class="f1-foot">
+              <span class="f1-stamp" id="f1Stamp">AWAITING FEED</span>
+              <span class="f1-source">JOLPICA F1</span>
+            </footer>
+          </article>
+        </section>
+      </main>
+
+      <footer class="boot-console">
+        <section class="boot-progress" aria-label="Boot progress">
+          <div class="panel-heading">
+            <span class="panel-tag">BOOT SEQUENCE</span>
+            <span class="progress-value"><span id="progressNumber">000</span><small>%</small></span>
+          </div>
+
+          <div
+            class="progress-track"
+            id="progressTrack"
+            role="progressbar"
+            aria-label="Boot progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div class="progress-fill" id="progressFill"></div>
+            <span class="progress-glint"></span>
+          </div>
+
+          <ol class="boot-steps" id="bootSteps" aria-label="Boot stages">
+            <li data-step="0" class="active">
+              <span class="step-no">01</span>
+              <span class="step-name">IGNITION</span>
+              <span class="step-detail">CORE PROCESS</span>
+            </li>
+            <li data-step="1">
+              <span class="step-no">02</span>
+              <span class="step-name">HANDSHAKE</span>
+              <span class="step-detail">LOOPBACK LINK</span>
+            </li>
+            <li data-step="2">
+              <span class="step-no">03</span>
+              <span class="step-name">NEURAL MOUNT</span>
+              <span class="step-detail">CONSOLE BUS</span>
+            </li>
+            <li data-step="3">
+              <span class="step-no">04</span>
+              <span class="step-name">JARVIS</span>
+              <span class="step-detail">AWAKE</span>
+            </li>
+          </ol>
+
+          <div class="actions">
+            <button type="button" class="enter-button" id="enterButton" disabled>
+              <span id="enterLabel">ENTER JARVIS</span>
+              <kbd aria-hidden="true">↵</kbd>
+            </button>
+            <button type="button" class="ghost-button" id="retryButton" hidden>RETRY LINK</button>
+            <button type="button" class="ghost-button" id="logsButton">OPEN LOGS</button>
+          </div>
+          <p class="error-text" id="errorText" role="alert"></p>
+        </section>
+
+        <section class="trace-panel" aria-label="Boot trace">
+          <div class="trace-head">
+            <span>BOOT TRACE</span>
+            <span class="live-tag"><i aria-hidden="true"></i>LIVE</span>
+          </div>
+          <div class="trace-body" id="bootLogs" role="log" aria-live="polite" aria-relevant="additions"></div>
+          <div class="trace-foot">
+            <span>127.0.0.1:<span id="tracePort">5000</span></span>
+            <span id="traceState">STANDBY</span>
+          </div>
+        </section>
+      </footer>
+    </div>
+
+    <div class="screen-glass" aria-hidden="true"></div>
+    <script src="./f1-web.js?v=rex-f1-fullscreen-20261114"></script>
+    <script src="../tab-drag.js?v=rex-tabs-20261114"></script>
+    <script src="./f1.js?v=rex-f1-fullscreen-20261114"></script>
+    <script src="./engineer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "JARVIS",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "released": "2026-12-17",
+  "channel": "stable",
+  "notes": "JARVIS 1.0 — new AI core, new persona, reports, images and memory on the console UI.",
+  "minVersion": "1.0.0",
+  "patches": [
+    {
+      "title": "JARVIS core",
+      "note": "Jarvis replaces the old assistant with a faster, sharper hosted core.",
+      "severity": "major"
+    },
+    {
+      "title": "Research reports",
+      "note": "Source-backed field reports with live Wikipedia context.",
+      "severity": "minor"
+    },
+    {
+      "title": "Image studio",
+      "note": "Generate images directly from the console.",
+      "severity": "minor"
+    }
+  ]
+}

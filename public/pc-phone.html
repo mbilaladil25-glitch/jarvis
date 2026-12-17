@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#05070a" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>JARVIS PC Stream</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05070a;
+        --panel: #0c121b;
+        --line: #1c2836;
+        --text: #e8eef7;
+        --mute: #8fa2bb;
+        --accent: #57c7ff;
+        --hot: #ff5c72;
+        --ok: #4ade80;
+        --pad: env(safe-area-inset-bottom, 0px);
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app { display: flex; flex-direction: column; height: 100%; height: 100dvh; }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 8px;
+        background: #070b10;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #55637a; flex: none; }
+      .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+      .dot.lost { background: var(--hot); animation: blink 1.2s infinite; }
+      @keyframes blink { 50% { opacity: 0.25; } }
+      .label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+      .spacer { flex: 1; }
+      button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+      .chip {
+        background: #101823;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: var(--text);
+      }
+      .chip:active { background: #1a2534; }
+      .chip.on { border-color: var(--accent); color: var(--accent); }
+      main {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+        overflow: hidden;
+        touch-action: none;
+      }
+      #screen {
+        max-width: 100%;
+        max-height: 100%;
+        display: block;
+        object-fit: contain;
+        -webkit-user-drag: none;
+        pointer-events: none;
+      }
+      .hint {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        background: rgba(5, 7, 10, 0.82);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 9px 14px;
+        font-size: 12px;
+        color: var(--mute);
+        white-space: nowrap;
+        transition: opacity 0.4s;
+        pointer-events: none;
+      }
+      .hint.gone { opacity: 0; }
+      .gate {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: rgba(5, 7, 10, 0.94);
+        text-align: center;
+        font-size: 14px;
+        color: var(--mute);
+      }
+      footer {
+        flex: none;
+        background: #070b10;
+        border-top: 1px solid var(--line);
+        padding: 8px 8px calc(8px + var(--pad));
+      }
+      .row { display: flex; gap: 6px; }
+      .row + .row { margin-top: 6px; }
+      .row > button {
+        flex: 1;
+        background: #101823;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        min-height: 46px;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+      }
+      .row > button:active { background: #1c2a3c; border-color: var(--accent); }
+      .row > button.held { background: #10283a; border-color: var(--accent); color: var(--accent); }
+      .keys[hidden], .sheet[hidden] { display: none; }
+      .keys { padding-top: 8px; }
+      .keys .row > button { min-height: 40px; font-size: 12px; flex: 1; }
+      .typer {
+        width: 100%;
+        margin-top: 6px;
+        background: #0b121b;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        color: var(--text);
+        padding: 11px 12px;
+        font: inherit;
+        font-size: 16px;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .typer:focus { outline: 1px solid var(--accent); }
+      .sheet {
+        position: fixed;
+        inset: auto 0 0;
+        background: #0a1018;
+        border-top: 1px solid var(--line);
+        border-radius: 16px 16px 0 0;
+        padding: 18px 16px calc(18px + var(--pad));
+        box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.6);
+        z-index: 5;
+      }
+      .sheet h2 { margin: 0 0 14px; font-size: 13px; letter-spacing: 0.14em; color: var(--mute); font-weight: 600; }
+      .field { margin-bottom: 16px; }
+      .field label { display: flex; justify-content: space-between; font-size: 12px; color: var(--mute); margin-bottom: 8px; }
+      .seg { display: flex; gap: 6px; }
+      .seg button {
+        flex: 1;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #101823;
+        font-size: 12px;
+      }
+      .seg button.on { border-color: var(--accent); color: var(--accent); }
+      input[type="range"] { width: 100%; accent-color: var(--accent); }
+      .danger {
+        width: 100%;
+        padding: 13px;
+        border: 1px solid #5a2430;
+        background: #1c0d12;
+        color: #ff8d9d;
+        border-radius: 10px;
+        font-size: 13px;
+      }
+      .note { font-size: 11px; color: #64748b; margin: 12px 0 0; line-height: 1.4; }
+      .note a { color: var(--accent); text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <span class="dot" id="dot"></span>
+        <span class="label" id="label">Connecting</span>
+        <span class="spacer"></span>
+        <button class="chip" id="fitBtn">Fit</button>
+        <button class="chip" id="fullBtn">Screen</button>
+        <button class="chip" id="gearBtn">Setup</button>
+      </header>
+
+      <main id="stage">
+        <img id="screen" alt="Your PC screen" draggable="false" />
+        <div class="hint" id="hint">Drag &middot; tap &middot; hold right-click &middot; two fingers scroll</div>
+        <div class="gate" id="gate" hidden></div>
+      </main>
+
+      <footer>
+        <div class="row">
+          <button data-click="left">Click</button>
+          <button data-click="right">Right</button>
+          <button id="wheelUp">Scroll &uarr;</button>
+          <button id="wheelDown">Scroll &darr;</button>
+          <button id="keysBtn">Keys</button>
+        </div>
+        <div class="keys" id="keys" hidden>
+          <div class="row">
+            <button data-key="esc">Esc</button>
+            <button data-key="tab">Tab</button>
+            <button data-key="enter">Enter</button>
+            <button data-key="backspace">&larr; Del</button>
+            <button data-key="up">&uarr;</button>
+            <button data-key="down">&darr;</button>
+            <button data-key="left">&larr;</button>
+            <button data-key="right">&rarr;</button>
+          </div>
+          <div class="row">
+            <button data-hold="ctrl">Ctrl</button>
+            <button data-hold="alt">Alt</button>
+            <button data-hold="shift">Shift</button>
+            <button data-key="win">Win</button>
+            <button data-key="tab" data-mod="alt">Alt+Tab</button>
+            <button data-key="d" data-mod="win">Win+D</button>
+          </div>
+          <input
+            class="typer"
+            id="typer"
+            type="text"
+            placeholder="Type text here, then press Enter"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            enterkeyhint="send"
+          />
+        </div>
+      </footer>
+
+      <div class="sheet" id="sheet" hidden>
+        <h2>PC STREAM SETUP</h2>
+        <div class="field">
+          <label>Touch mode</label>
+          <div class="seg" id="modeSeg">
+            <button data-mode="pad">Trackpad</button>
+            <button data-mode="direct">Touch the screen</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Pointer speed <span id="speedValue">1.4x</span></label>
+          <input id="speed" type="range" min="0.6" max="2.6" step="0.1" value="1.4" />
+        </div>
+        <div class="field">
+          <label>Picture</label>
+          <div class="seg" id="qualitySeg">
+            <button data-quality="low">Low</button>
+            <button data-quality="normal">Normal</button>
+            <button data-quality="sharp">Sharp</button>
+          </div>
+        </div>
+        <button class="danger" id="endBtn">End this session</button>
+        <p class="note">A link opens once and lasts 10 minutes. Make a new link on the PC when this one ends.</p>
+        <p class="note"><a href="/app.apk">Download the PC Stream app (APK)</a>. Pair it once with a link from your PC; it reconnects by itself from anywhere with Tailscale.</p>
+        <p class="note"><a href="https://jarvis-o2lv.onrender.com/install/" target="_blank" rel="noopener">JARVIS console app for Android (APK)</a>.</p>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var stage = document.getElementById('stage');
+        var screenImg = document.getElementById('screen');
+        var dot = document.getElementById('dot');
+        var label = document.getElementById('label');
+        var hint = document.getElementById('hint');
+        var gate = document.getElementById('gate');
+        var fitBtn = document.getElementById('fitBtn');
+        var fullBtn = document.getElementById('fullBtn');
+        var gearBtn = document.getElementById('gearBtn');
+        var keysBtn = document.getElementById('keysBtn');
+        var keys = document.getElementById('keys');
+        var typer = document.getElementById('typer');
+        var sheet = document.getElementById('sheet');
+        var speed = document.getElementById('speed');
+        var speedValue = document.getElementById('speedValue');
+        var qualitySeg = document.getElementById('qualitySeg');
+        var modeSeg = document.getElementById('modeSeg');
+
+        var stored = function (key, fallback) {
+          try { return localStorage.getItem('ajax_pc_' + key) || fallback; } catch (error) { return fallback; }
+        };
+        var store = function (key, value) {
+          try { localStorage.setItem('ajax_pc_' + key, value); } catch (error) {}
+        };
+
+        var mode = stored('mode', 'pad');
+        var multiplier = parseFloat(stored('speed', '1.4')) || 1.4;
+        var quality = stored('quality', 'normal');
+        var fit = stored('fit', 'contain') === 'cover' ? 'cover' : 'contain';
+        var ended = false;
+        var running = true;
+        var latency = 0;
+
+        screenImg.style.objectFit = fit;
+        speed.value = String(multiplier);
+        speedValue.textContent = multiplier.toFixed(1) + 'x';
+        fitBtn.textContent = fit === 'contain' ? 'Fit' : 'Fill';
+
+        /* ---------------------------------------------------------- transport */
+
+        function blocked(response) {
+          if (response.status === 401 || response.status === 403) {
+            running = false;
+            showGate('This session ended. Make a new one-time link on the PC.');
+            return true;
+          }
+          return false;
+        }
+
+        function send(body) {
+          if (ended) return Promise.resolve(null);
+          return fetch('/pc/input', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-ajax-pc': '1' },
+            body: JSON.stringify(body),
+          }).then(function (response) {
+            if (blocked(response) || !response.ok) return null;
+            return response.json().catch(function () { return null; });
+          }).catch(function () { return null; });
+        }
+
+        function showGate(message) {
+          gate.textContent = message;
+          gate.hidden = false;
+          dot.className = 'dot lost';
+          label.textContent = 'Offline';
+          // Inside the PC Stream app this returns to the pairing screen.
+          if (window.PCStreamHost && window.PCStreamHost.showPairing) {
+            try { window.PCStreamHost.showPairing(message); } catch (error) {}
+          }
+        }
+
+        function frame() {
+          if (ended) return;
+          if (!running || document.hidden) {
+            setTimeout(frame, 700);
+            return;
+          }
+          var started = performance.now();
+          fetch('/pc/frame?t=' + Date.now(), { cache: 'no-store' })
+            .then(function (response) {
+              if (blocked(response)) return null;
+              if (!response.ok) throw new Error('HTTP ' + response.status);
+              return response.blob();
+            })
+            .then(function (blob) {
+              if (!blob) return;
+              var url = URL.createObjectURL(blob);
+              var previous = screenImg.getAttribute('data-url');
+              screenImg.onload = function () {
+                if (previous) URL.revokeObjectURL(previous);
+                screenImg.setAttribute('data-url', url);
+              };
+              screenImg.src = url;
+              latency = Math.round(performance.now() - started);
+              dot.className = 'dot live';
+              label.textContent = latency + ' ms';
+              hint.classList.add('gone');
+            })
+            .catch(function () {
+              dot.className = 'dot lost';
+              label.textContent = 'Reconnecting';
+            })
+            .then(function () {
+              setTimeout(frame, quality === 'sharp' ? 130 : quality === 'low' ? 420 : 240);
+            });
+        }
+
+        /* ------------------------------------------------------------- touch */
+
+        var pointers = new Map();
+        var gesture = null;
+        var pressTimer = null;
+        var moved = 0;
+        var suppressClick = false;
+
+        function imageRect() {
+          return screenImg.getBoundingClientRect();
+        }
+
+        function normalized(clientX, clientY) {
+          var rect = imageRect();
+          if (!rect.width || !rect.height) return { x: 0, y: 0 };
+          return {
+            x: Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)),
+            y: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)),
+          };
+        }
+
+        var pendingX = 0;
+        var pendingY = 0;
+        var flushTimer = null;
+        var lastFlush = 0;
+
+        function flushMove() {
+          flushTimer = null;
+          if (!pendingX && !pendingY) return;
+          var dx = pendingX;
+          var dy = pendingY;
+          pendingX = 0;
+          pendingY = 0;
+          lastFlush = performance.now();
+          send({ action: 'moveRel', dx: dx, dy: dy });
+        }
+
+        function moveBy(dx, dy) {
+          pendingX += dx * multiplier;
+          pendingY += dy * multiplier;
+          var wait = performance.now() - lastFlush;
+          if (wait > 28) flushMove();
+          else if (!flushTimer) flushTimer = setTimeout(flushMove, 28 - wait);
+        }
+
+        var wheelPending = 0;
+        var wheelTimer = null;
+
+        function wheelBy(dy) {
+          wheelPending += dy;
+          if (!wheelTimer) {
+            wheelTimer = setTimeout(function () {
+              wheelTimer = null;
+              var delta = Math.round(wheelPending);
+              wheelPending = 0;
+              if (delta) send({ action: 'wheel', dy: Math.max(-1200, Math.min(1200, delta)) });
+            }, 80);
+          }
+        }
+
+        stage.addEventListener('pointerdown', function (event) {
+          if (gate.hidden === false) return;
+          stage.setPointerCapture(event.pointerId);
+          pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, at: performance.now() });
+          moved = 0;
+          suppressClick = false;
+          event.preventDefault();
+
+          if (pointers.size === 1) {
+            gesture = mode;
+            if (mode === 'direct') {
+              var point = normalized(event.clientX, event.clientY);
+              send({ action: 'move', x: point.x, y: point.y });
+            }
+            clearTimeout(pressTimer);
+            pressTimer = setTimeout(function () {
+              if (moved < 7 && pointers.size === 1) {
+                if (navigator.vibrate) navigator.vibrate(18);
+                send({ action: 'click', button: 'right' });
+                gesture = 'held';
+                suppressClick = true;
+                pressTimer = null;
+              }
+            }, 560);
+          } else if (pointers.size === 2) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+            gesture = 'scroll';
+            suppressClick = true;
+          }
+        });
+
+        stage.addEventListener('pointermove', function (event) {
+          var pointer = pointers.get(event.pointerId);
+          if (!pointer) return;
+          var dx = event.clientX - pointer.x;
+          var dy = event.clientY - pointer.y;
+          pointer.x = event.clientX;
+          pointer.y = event.clientY;
+          moved += Math.abs(dx) + Math.abs(dy);
+          event.preventDefault();
+          if (moved > 7) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+          }
+
+          if (pointers.size >= 2 && gesture === 'scroll') {
+            wheelBy((dy * 4) / pointers.size);
+            return;
+          }
+          if (gesture === 'held') return;
+          if (mode === 'direct' && pointers.size === 1) {
+            var point = normalized(event.clientX, event.clientY);
+            send({ action: 'move', x: point.x, y: point.y });
+            return;
+          }
+          if (pointers.size === 1 && gesture === 'pad') {
+            var rect = imageRect();
+            if (rect.width) moveBy(dx / rect.width, dy / rect.height);
+          }
+        });
+
+        function release(event) {
+          var pointer = pointers.get(event.pointerId);
+          if (!pointer) return;
+          pointers.delete(event.pointerId);
+          clearTimeout(pressTimer);
+          pressTimer = null;
+          var single = pointers.size === 0;
+          if (single) gesture = null;
+          if (event.type !== 'pointerup') return;
+          var held = performance.now() - pointer.at;
+          var directDrag = mode === 'direct' && moved > 7;
+          if (single && !suppressClick && !directDrag && moved < 7 && held < 560) {
+            send({ action: 'click', button: 'left' });
+          }
+          if (single) suppressClick = false;
+        }
+
+        stage.addEventListener('pointerup', release);
+        stage.addEventListener('pointercancel', release);
+
+        /* -------------------------------------------------------------- keys */
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-click]'), function (button) {
+          button.addEventListener('click', function () {
+            send({ action: 'click', button: button.getAttribute('data-click') });
+          });
+        });
+
+        document.getElementById('wheelUp').addEventListener('click', function () { wheelBy(240); });
+        document.getElementById('wheelDown').addEventListener('click', function () { wheelBy(-240); });
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-key]'), function (button) {
+          button.addEventListener('click', function () {
+            var mods = [];
+            Array.prototype.forEach.call(document.querySelectorAll('[data-hold].held'), function (held) {
+              mods.push(held.getAttribute('data-hold'));
+            });
+            if (button.getAttribute('data-mod')) mods.push(button.getAttribute('data-mod'));
+            send({ action: 'key', key: button.getAttribute('data-key'), mods: mods });
+          });
+        });
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-hold]'), function (button) {
+          button.addEventListener('click', function () {
+            button.classList.toggle('held');
+          });
+        });
+
+        keysBtn.addEventListener('click', function () {
+          keys.hidden = !keys.hidden;
+          keysBtn.classList.toggle('on', !keys.hidden);
+        });
+
+        var composing = false;
+
+        function flushText() {
+          var text = typer.value;
+          if (!text) return;
+          typer.value = '';
+          send({ action: 'text', text: text });
+        }
+
+        typer.addEventListener('compositionstart', function () {
+          composing = true;
+        });
+
+        typer.addEventListener('compositionend', function () {
+          composing = false;
+          flushText();
+        });
+
+        typer.addEventListener('input', function (event) {
+          if (event.isComposing || composing) return;
+          flushText();
+        });
+
+        typer.addEventListener('keydown', function (event) {
+          if (event.isComposing || composing) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            typer.value = '';
+            send({ action: 'key', key: 'enter', mods: [] });
+          } else if (event.key === 'Backspace' && !typer.value) {
+            event.preventDefault();
+            send({ action: 'key', key: 'backspace', mods: [] });
+          }
+        });
+
+        /* ------------------------------------------------------------- chrome */
+
+        fitBtn.addEventListener('click', function () {
+          fit = fit === 'contain' ? 'cover' : 'contain';
+          screenImg.style.objectFit = fit;
+          fitBtn.textContent = fit === 'contain' ? 'Fit' : 'Fill';
+          store('fit', fit);
+        });
+
+        fullBtn.addEventListener('click', function () {
+          if (window.PCStreamHost && window.PCStreamHost.toggleFullscreen) {
+            try { window.PCStreamHost.toggleFullscreen(); return; } catch (error) {}
+          }
+          if (!document.fullscreenElement) {
+            var request = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+            if (request && request.catch) request.catch(function () {});
+          } else if (document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+          }
+        });
+
+        gearBtn.addEventListener('click', function () {
+          sheet.hidden = !sheet.hidden;
+          gearBtn.classList.toggle('on', !sheet.hidden);
+        });
+
+        var modes = modeSeg.querySelectorAll('[data-mode]');
+        Array.prototype.forEach.call(modes, function (button) {
+          button.addEventListener('click', function () { setMode(button.getAttribute('data-mode')); });
+        });
+
+        function setMode(value) {
+          mode = value === 'direct' ? 'direct' : 'pad';
+          store('mode', mode);
+          Array.prototype.forEach.call(modeSeg.querySelectorAll('[data-mode]'), function (button) {
+            button.classList.toggle('on', button.getAttribute('data-mode') === mode);
+          });
+          hint.textContent = mode === 'pad'
+            ? 'Drag · tap · hold right-click · two fingers scroll'
+            : 'Tap to click · drag to move · two fingers scroll';
+        }
+
+        var qualities = qualitySeg.querySelectorAll('[data-quality]');
+        setMode(mode);
+        setQuality(quality);
+        Array.prototype.forEach.call(qualities, function (button) {
+          button.addEventListener('click', function () {
+            setQuality(button.getAttribute('data-quality'));
+            fetch('/pc/quality', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-ajax-pc': '1' },
+              body: JSON.stringify({ quality: quality }),
+            }).catch(function () {});
+          });
+        });
+
+        function setQuality(value) {
+          quality = ['low', 'normal', 'sharp'].indexOf(value) >= 0 ? value : 'normal';
+          store('quality', quality);
+          Array.prototype.forEach.call(qualities, function (button) {
+            button.classList.toggle('on', button.getAttribute('data-quality') === quality);
+          });
+        }
+
+        speed.addEventListener('input', function () {
+          multiplier = parseFloat(speed.value) || 1.4;
+          speedValue.textContent = multiplier.toFixed(1) + 'x';
+          store('speed', String(multiplier));
+        });
+
+        document.getElementById('endBtn').addEventListener('click', function () {
+          ended = true;
+          running = false;
+          fetch('/pc/end', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-ajax-pc': '1' },
+            body: '{}',
+          }).catch(function () {});
+          sheet.hidden = true;
+          showGate('Session ended. Make a new one-time link on the PC.');
+        });
+
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) hint.classList.remove('gone');
+        });
+
+        fetch('/pc/status', { headers: { accept: 'application/json' } })
+          .then(function (response) {
+            if (blocked(response)) return null;
+            return response.json();
+          })
+          .then(function (data) {
+            if (!data || !data.ok) return;
+            if (data.quality) setQuality(data.quality);
+          })
+          .catch(function () {});
+
+        frame();
+      })();
+    </script>
+  </body>
+</html>

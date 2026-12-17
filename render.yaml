@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: jarvis
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: JARVIS_UPSTREAM
+        value: https://helix-console.pages.dev/api

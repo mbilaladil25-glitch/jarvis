@@ -1,0 +1,50 @@
+/* Every tab strip: mouse, trackpad, pen and touch all reorder tabs. Vertical
+   touch swipes still scroll the page because only horizontal gestures are
+   claimed by the drag runtime. */
+[data-drag-tabs],
+.web-mode-tabs,
+.f1-tabs,
+[role="tablist"] {
+  touch-action: pan-y;
+}
+
+[data-drag-tabs] > button,
+[role="tablist"] > [role="tab"],
+.f1-tabs > .f1-tab,
+.web-mode-tabs > .web-mode-tab {
+  cursor: grab;
+}
+
+[data-drag-tabs] > button:active,
+[role="tablist"] > [role="tab"]:active,
+.f1-tabs > .f1-tab:active,
+.web-mode-tabs > .web-mode-tab:active {
+  cursor: grabbing;
+}
+
+.is-tab-dragging,
+.is-tab-dragging * {
+  cursor: grabbing !important;
+}
+
+.is-tab-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-tab-dragging > * {
+  transition: none !important;
+}
+
+.is-tab-drag-source {
+  position: relative;
+  z-index: 2;
+  opacity: 0.62;
+  outline: 1px dashed currentColor;
+  outline-offset: -2px;
+}
+
+body.is-tab-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
