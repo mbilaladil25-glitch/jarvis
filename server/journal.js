@@ -201,7 +201,8 @@ function getDb() {
 }
 
 export function journalEnabled() {
-  return JOURNAL_ENABLED && !failed;
+  if (!JOURNAL_ENABLED || failed) return false;
+  return Boolean(getDb());
 }
 
 export function closeJournal() {
