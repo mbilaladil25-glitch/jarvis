@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 export const VERSION = '1.0.0';
 export const SERVICE_NAME = 'jarvis';
 export const PORT = Number(process.env.PORT) || 10000;
@@ -9,3 +11,7 @@ export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, 
 export const MODEL_KEY = process.env.JARVIS_MODEL_KEY || '';
 export const MODEL_NAME = process.env.JARVIS_MODEL || '';
 export const JARVIS_PROVIDER = (process.env.JARVIS_PROVIDER || '').toLowerCase();
+export const DATA_DIR = process.env.JARVIS_DATA_DIR ? path.resolve(process.env.JARVIS_DATA_DIR) : path.join(process.cwd(), 'data');
+export const JOURNAL_PATH = process.env.JARVIS_JOURNAL_PATH ? path.resolve(process.env.JARVIS_JOURNAL_PATH) : path.join(DATA_DIR, 'jarvis-journal.sqlite');
+export const JOURNAL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_JOURNAL || 'on');
+export const JOURNAL_TOKEN = process.env.JARVIS_JOURNAL_TOKEN || '';
