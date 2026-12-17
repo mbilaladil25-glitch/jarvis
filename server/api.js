@@ -7,6 +7,7 @@ import { handleChat } from './chat.js';
 import { handleImage } from './image.js';
 import { handleReport } from './report.js';
 import { providerChain } from './upstream.js';
+import { TOOL_NAMES } from './tools.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const versionFile = path.join(here, '..', 'public', 'version.json');
@@ -48,6 +49,8 @@ function healthBody() {
     uptime: Math.round(process.uptime()),
     model: 'Jarvis',
     routes: providerChain().map((p) => p.name),
+    tools: TOOL_NAMES,
+    capabilities: ['chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools'],
   };
 }
 

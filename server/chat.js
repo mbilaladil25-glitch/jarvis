@@ -1,6 +1,7 @@
 import { readJson, sendJson } from './http.js';
 import { buildSystemPrompt, createStreamSanitizer, sanitizeReply } from './persona.js';
 import { completeChat, openStream } from './upstream.js';
+import { detectToolIntent, formatToolContext, runTool, toolNotice } from './tools.js';
 
 function contentToText(content) {
   if (typeof content === 'string') return content;
@@ -55,6 +56,13 @@ function lastUserText(messages) {
   return '';
 }
 
+const SSE_HEADERS = {
+  'content-type': 'text/event-stream; charset=utf-8',
+  'cache-control': 'no-cache, no-transform',
+  connection: 'keep-alive',
+  'x-accel-buffering': 'no',
+};
+
 export async function handleChat(req, res) {
   const body = await readJson(req, res);
   if (!body || typeof body !== 'object') return;
@@ -65,12 +73,14 @@ export async function handleChat(req, res) {
     return;
   }
   const wantsStream = body.stream !== false;
-  if (!wantsStream && body.system === 'ping' && lastUser.toLowerCase() === 'ping') {
+  const isPing = body.system === 'ping' && lastUser.toLowerCase() === 'ping';
+  if (!wantsStream && isPing) {
     sendJson(res, 200, { ok: true, text: 'ONLINE' });
     return;
   }
 
-  const system = buildSystemPrompt({ system: systemInput, memory: body.memory });
+  let system = buildSystemPrompt({ system: systemInput, memory: body.memory });
+  const intent = isPing ? null : detectToolIntent(lastUser);
 
   if (!wantsStream) {
     const ac = new AbortController();
@@ -78,11 +88,28 @@ export async function handleChat(req, res) {
     const onClose = () => { if (!res.writableEnded) ac.abort(); };
     res.on('close', onClose);
     try {
+      if (intent) {
+        const toolResult = await runTool(intent);
+        if (res.writableEnded || res.destroyed) return;
+        if (!toolResult.ok) {
+          sendJson(res, 200, { ok: true, text: sanitizeReply(toolResult.error), provider: 'jarvis-tools', model: 'Jarvis', tool: intent.name });
+          return;
+        }
+        if (toolResult.reply) {
+          sendJson(res, 200, { ok: true, text: sanitizeReply(toolResult.reply), provider: 'jarvis-tools', model: 'Jarvis', tool: intent.name });
+          return;
+        }
+        const ctx = formatToolContext(intent, toolResult);
+        if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx });
+      }
       const result = await completeChat({ messages, system, signal: ac.signal });
-      sendJson(res, 200, { ok: true, text: sanitizeReply(result.text), provider: result.provider, model: 'Jarvis' });
+      if (res.writableEnded || res.destroyed) return;
+      sendJson(res, 200, { ok: true, text: sanitizeReply(result.text), provider: result.provider, model: 'Jarvis', ...(intent ? { tool: intent.name } : {}) });
     } catch (err) {
       console.warn(`[jarvis] chat failed: ${err?.detail || err?.message || err}`);
-      sendJson(res, 502, { ok: false, error: 'Jarvis could not reach the model. Please try again in a moment.' });
+      if (!res.writableEnded && !res.destroyed) {
+        sendJson(res, 502, { ok: false, error: 'Jarvis could not reach the model. Please try again in a moment.' });
+      }
     } finally {
       clearTimeout(timer);
       res.off('close', onClose);
@@ -91,42 +118,18 @@ export async function handleChat(req, res) {
   }
 
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 38000);
   const onClose = () => { if (!res.writableEnded) ac.abort(); };
   res.on('close', onClose);
 
-  let opened;
-  try {
-    opened = await openStream({ messages, system, signal: ac.signal });
-  } catch (err) {
-    clearTimeout(timer);
-    res.off('close', onClose);
-    console.warn(`[jarvis] chat stream failed to open: ${err?.detail || err?.message || err}`);
-    if (!res.writableEnded && !res.destroyed) {
-      sendJson(res, 502, { ok: false, error: 'Jarvis could not reach the model. Please try again in a moment.' });
-    }
-    return;
-  }
-  clearTimeout(timer);
-  if (res.destroyed || res.writableEnded) {
-    res.off('close', onClose);
-    try { await opened.tokens.return?.(); } catch {}
-    return;
-  }
-
-  res.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
-    'x-accel-buffering': 'no',
-  });
+  res.writeHead(200, SSE_HEADERS);
   res.flushHeaders?.();
+  res.write(': jarvis-core\n\n');
+
   const writeEvent = (obj) => {
     if (res.writableEnded || res.destroyed) return false;
     res.write(`data: ${JSON.stringify(obj)}\n\n`);
     return true;
   };
-  res.write(': jarvis-core\n\n');
 
   let sentAny = false;
   let errorSent = false;
@@ -135,6 +138,65 @@ export async function handleChat(req, res) {
     if (writeEvent({ token: text })) sentAny = true;
   };
   const sanitizer = createStreamSanitizer(send);
+  const finish = (extraEvent) => {
+    if (extraEvent) errorSent = writeEvent(extraEvent) || errorSent;
+    if (!sentAny && !errorSent && !res.destroyed) {
+      writeEvent({ token: "I didn't get an answer from the model, sir. Please try again." });
+    }
+    if (!res.destroyed && !res.writableEnded) {
+      res.write('data: [DONE]\n\n');
+      res.end();
+    }
+    res.off('close', onClose);
+  };
+
+  if (intent) {
+    const notice = toolNotice(intent);
+    if (notice) writeEvent({ notice });
+    const toolResult = await runTool(intent);
+    if (res.destroyed || res.writableEnded) {
+      res.off('close', onClose);
+      return;
+    }
+    if (!toolResult.ok) {
+      send(sanitizeReply(toolResult.error));
+      finish();
+      return;
+    }
+    if (toolResult.reply) {
+      send(sanitizeReply(toolResult.reply));
+      finish();
+      return;
+    }
+    const ctx = formatToolContext(intent, toolResult);
+    if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx });
+  }
+
+  if (ac.signal.aborted || res.destroyed) {
+    res.off('close', onClose);
+    return;
+  }
+
+  const openTimer = setTimeout(() => ac.abort(), 38000);
+  let opened;
+  try {
+    opened = await openStream({ messages, system, signal: ac.signal });
+  } catch (err) {
+    clearTimeout(openTimer);
+    if (!res.destroyed && !res.writableEnded) {
+      if (!ac.signal.aborted) console.warn(`[jarvis] chat stream failed to open: ${err?.detail || err?.message || err}`);
+      finish({ error: 'Jarvis could not reach the model. Please try again in a moment.' });
+    } else {
+      res.off('close', onClose);
+    }
+    return;
+  }
+  clearTimeout(openTimer);
+  if (res.destroyed || res.writableEnded) {
+    res.off('close', onClose);
+    try { await opened.tokens.return?.(); } catch {}
+    return;
+  }
 
   try {
     for await (const token of opened.tokens) sanitizer.push(token);
@@ -142,17 +204,9 @@ export async function handleChat(req, res) {
   } catch (err) {
     try { sanitizer.flush(); } catch {}
     console.warn(`[jarvis] chat stream interrupted: ${err?.detail || err?.message || err}`);
-    if (!res.destroyed) {
-      errorSent = writeEvent({ error: 'The model stopped early. Please try again.' });
-    }
+    finish({ error: 'The model stopped early. Please try again.' });
+    return;
   }
 
-  if (!sentAny && !errorSent && !res.destroyed) {
-    writeEvent({ token: "I didn't get an answer from the model, sir. Please try again." });
-  }
-  if (!res.destroyed && !res.writableEnded) {
-    res.write('data: [DONE]\n\n');
-    res.end();
-  }
-  res.off('close', onClose);
+  finish();
 }

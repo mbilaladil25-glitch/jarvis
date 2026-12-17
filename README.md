@@ -28,6 +28,21 @@ Open `http://127.0.0.1:10000` (or set `PORT`).
 
 It supports text, images attached in the console, SSE streaming, and a plain JSON reply for connection tests.
 
+### Live tools
+
+JARVIS can fetch fresh facts before it answers. The host runs the tool, shows a short notice in the chat, and answers from the live result. Weather replies come straight from the data; the other tools pass the fresh result to the model as live context. Tools run only on the latest user message.
+
+| Tool | Example | Source |
+| --- | --- | --- |
+| Weather | `/weather London`, "What's the weather in Tokyo?" | Open-Meteo |
+| News | `/news AI`, "latest news on SpaceX" | Google News RSS (Bing RSS fallback) |
+| Search | `/search quantum computing`, "search for ..." | Wikipedia + Google News |
+| Read link | `/read https://example.com/article`, or paste a link with "summarize" | Public web pages (private IPs and unsafe redirects are blocked) |
+| Calculator | `/calc (12 * 7) + 3`, "what is 15% of 240" | Safe in-house parser |
+| Time | `/time Tokyo`, "what time is it in Cairo?" | Open-Meteo geocoding + IANA timezone |
+
+If a live source fails, JARVIS says so plainly instead of inventing data. `GET /api/health` lists the active `tools` and `capabilities`.
+
 Other live routes:
 
 | Route | What it does |
@@ -50,6 +65,8 @@ Optional environment variables:
 | `JARVIS_UPSTREAM` | Base URL of the hosted JARVIS core (default above) |
 | `JARVIS_PROVIDER=groq` + `GROQ_API_KEY` + `JARVIS_MODEL` | Use Groq directly |
 | `JARVIS_PROVIDER=gemini` + `GEMINI_API_KEY` + `JARVIS_MODEL` | Use Gemini directly |
+| `JARVIS_PROVIDER=openrouter` + `OPENROUTER_API_KEY` + `JARVIS_MODEL` | Use OpenRouter directly |
+| `JARVIS_PROVIDER=openai` + `OPENAI_API_KEY` + `JARVIS_MODEL` | Use OpenAI directly |
 | `JARVIS_MODEL_BASE` + `JARVIS_MODEL_KEY` + `JARVIS_MODEL` | Use any OpenAI-compatible endpoint |
 
 Never commit real keys. If a provider call fails, JARVIS falls back to the hosted core.

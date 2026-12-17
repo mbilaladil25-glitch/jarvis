@@ -31,12 +31,14 @@ function readMemory(memory) {
   return facts;
 }
 
-export function buildSystemPrompt({ system, memory } = {}) {
+export function buildSystemPrompt({ system, memory, live } = {}) {
   const now = new Date();
   const stamp = now.toLocaleString('en-GB', {
     timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   });
   const parts = [JARVIS_CORE, `Current date and time (UTC): ${stamp}.`];
+  const liveText = typeof live === 'string' ? live.trim().slice(0, 4000) : '';
+  if (liveText) parts.push(liveText);
   const extra = cleanExtraSystem(system);
   if (extra) parts.push(`Operator preferences:\n${extra}`);
   const facts = readMemory(memory);

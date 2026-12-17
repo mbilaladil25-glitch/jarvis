@@ -32,6 +32,12 @@ export function providerChain() {
   if (JARVIS_PROVIDER === 'gemini' && process.env.GEMINI_API_KEY) {
     add({ name: 'gemini', kind: 'openai', base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: process.env.GEMINI_API_KEY, model: MODEL_NAME || 'gemini-2.5-flash' });
   }
+  if (JARVIS_PROVIDER === 'openrouter' && process.env.OPENROUTER_API_KEY) {
+    add({ name: 'openrouter', kind: 'openai', base: 'https://openrouter.ai/api/v1', key: process.env.OPENROUTER_API_KEY, model: MODEL_NAME || 'openai/gpt-4.1-mini' });
+  }
+  if (JARVIS_PROVIDER === 'openai' && process.env.OPENAI_API_KEY) {
+    add({ name: 'openai', kind: 'openai', base: 'https://api.openai.com/v1', key: process.env.OPENAI_API_KEY, model: MODEL_NAME || 'gpt-4.1-mini' });
+  }
   add({ name: 'jarvis-core', kind: 'helix', base: UPSTREAM_BASE, provider: UPSTREAM_PROVIDER, model: UPSTREAM_MODEL });
   return chain;
 }
