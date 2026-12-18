@@ -20,9 +20,14 @@ jobs:
     steps:
       - name: Ping the health endpoint
         run: |
-          url=https://sstarkindustries.com/api/health
-          if curl --fail --silent --show-error --connect-timeout 10 --max-time 65 "$url" > /dev/null; then
-            echo "Awake: $url"
-          else
-            echo "::warning::JARVIS did not answer at $url"
+          ok=0
+          for url in https://sstarkindustries.com/api/health https://jarvis-o2lv.onrender.com/api/health; do
+            if curl --fail --silent --show-error --connect-timeout 10 --max-time 65 "$url" > /dev/null; then
+              echo "Awake: $url"
+              ok=1
+              break
+            fi
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::warning::JARVIS did not answer at sstarkindustries.com or jarvis-o2lv.onrender.com"
           fi

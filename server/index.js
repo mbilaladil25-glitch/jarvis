@@ -2,7 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, VERSION, PUBLIC_URL } from './config.js';
+import { PORT, VERSION, PUBLIC_URL, ONRENDER_REDIRECT_MODE } from './config.js';
+import { createHostRedirector } from './redirects.js';
 import { handleApi } from './api.js';
 import { closeJournal } from './journal.js';
 import { closeToolDb } from './tool-db.js';
@@ -34,23 +35,9 @@ const MIME = {
 
 const HASHED_ASSET = /-[A-Za-z0-9_-]{8,9}\.(?:js|css|woff2?)$/;
 
-const PUBLIC_HOST = (() => {
-  try {
-    const url = new URL(PUBLIC_URL);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.hostname.toLowerCase() : '';
-  } catch {
-    return '';
-  }
-})();
-
-// Page requests on www or any onrender.com host go to the canonical public URL.
-const REDIRECT_HOSTS = new Set();
-if (PUBLIC_HOST && !PUBLIC_HOST.startsWith('www.')) REDIRECT_HOSTS.add(`www.${PUBLIC_HOST}`);
-function shouldRedirectHost(host) {
-  if (!PUBLIC_HOST || !host || host === PUBLIC_HOST) return false;
-  if (REDIRECT_HOSTS.has(host)) return true;
-  return host === 'onrender.com' || host.endsWith('.onrender.com');
-}
+// www.<PUBLIC_HOST> goes to the canonical URL. Onrender.com pages keep serving
+// JARVIS until the public domain resolves in DNS (see server/redirects.js).
+const shouldRedirectHost = createHostRedirector({ publicUrl: PUBLIC_URL, mode: ONRENDER_REDIRECT_MODE });
 
 function cacheControl(rel) {
   if (rel === 'sw.js' || rel === 'build.json' || rel === 'version.json' || rel === 'index.html' || rel === 'helix.html') {
@@ -131,9 +118,9 @@ const server = http.createServer(async (req, res) => {
   const host = String(req.headers.host || '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
   const isPage = rawPath === '/' || rawPath.endsWith('.html') || !path.extname(rawPath);
   if (
-    shouldRedirectHost(host) && isPage
+    isPage && (req.method === 'GET' || req.method === 'HEAD')
     && !pathname.startsWith('/api') && !pathname.startsWith('/.well-known/')
-    && (req.method === 'GET' || req.method === 'HEAD')
+    && await shouldRedirectHost(host)
   ) {
     res.writeHead(301, { location: `${PUBLIC_URL}${rawPath}${search}`, 'cache-control': 'no-store' });
     res.end();

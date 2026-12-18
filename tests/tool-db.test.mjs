@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHostRedirector } from '../server/redirects.js';
 
 // End-to-end checks for the tool handling database and the live self-model.
 // A temporary server runs with its own data folder and a fake model upstream.
@@ -84,6 +85,7 @@ const child = spawn(process.execPath, ['server/index.js'], {
     JARVIS_JOURNAL_TOKEN: 'test-token-123',
     JARVIS_TOOL_DB: 'on',
     JARVIS_PUBLIC_URL: 'https://sstarkindustries.com',
+    JARVIS_ONRENDER_REDIRECT: 'off',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -170,18 +172,18 @@ test('health, tool database, and self-model start in sync', async () => {
   assert.ok(!JSON.stringify(self.json).includes(TMP), 'self snapshot leaked a local path');
 });
 
-test('page visits on www and any onrender.com host redirect to the public URL', async () => {
+test('JARVIS_ONRENDER_REDIRECT=off keeps onrender hosts serving JARVIS while www redirects to the public URL', async () => {
   const newRenderRoot = await requestHost('/', 'jarvis-o2lv.onrender.com');
-  assert.equal(newRenderRoot.status, 301);
-  assert.equal(newRenderRoot.location, 'https://sstarkindustries.com/');
+  assert.equal(newRenderRoot.status, 200);
+  assert.equal(newRenderRoot.location, '');
 
   const legacyRoot = await requestHost('/?utm=old', 'jarvis-o2lv.onrender.com');
-  assert.equal(legacyRoot.status, 301);
-  assert.equal(legacyRoot.location, 'https://sstarkindustries.com/?utm=old');
+  assert.equal(legacyRoot.status, 200);
+  assert.equal(legacyRoot.location, '');
 
   const previewPage = await requestHost('/install/', 'jarvis-preview-abc.onrender.com');
-  assert.equal(previewPage.status, 301);
-  assert.equal(previewPage.location, 'https://sstarkindustries.com/install/');
+  assert.equal(previewPage.status, 200);
+  assert.equal(previewPage.location, '');
 
   const wwwPage = await requestHost('/install/?x=1', 'www.sstarkindustries.com');
   assert.equal(wwwPage.status, 301);
@@ -230,7 +232,46 @@ test('pages declare sstarkindustries.com as the canonical URL', () => {
   }
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'keep-alive.yml'), 'utf8');
   assert.ok(workflow.includes('https://sstarkindustries.com/api/health'));
-  assert.ok(!workflow.includes('onrender.com'), 'keep-alive workflow still pings an onrender.com URL');
+  assert.ok(workflow.includes('https://jarvis-o2lv.onrender.com/api/health'));
+});
+
+test('onrender redirects wait for the public domain to resolve in auto mode', async () => {
+  let now = 1000;
+  let resolves = false;
+  let lookups = 0;
+  const lookup = async (host) => {
+    lookups += 1;
+    assert.equal(host, 'sstarkindustries.com');
+    if (resolves) return { address: '216.24.57.1', family: 4 };
+    const err = new Error('not found');
+    err.code = 'ENOTFOUND';
+    throw err;
+  };
+  const redirects = createHostRedirector({
+    publicUrl: 'https://sstarkindustries.com',
+    mode: 'auto',
+    lookup,
+    now: () => now,
+    missTtlMs: 100,
+    okTtlMs: 1000,
+  });
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+  assert.equal(lookups, 1, 'miss should be cached');
+  resolves = true;
+  now += 101;
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
+  assert.equal(lookups, 2);
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
+  assert.equal(lookups, 2, 'resolved lookup should be cached');
+  assert.equal(await redirects('www.sstarkindustries.com'), true);
+  assert.equal(await redirects('sstarkindustries.com'), false);
+  assert.equal(await redirects('notonrender.com'), false);
+
+  const off = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'off', lookup: async () => ({}) });
+  assert.equal(await off('jarvis-o2lv.onrender.com'), false);
+  const on = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'on', lookup: async () => { throw new Error('offline'); } });
+  assert.equal(await on('jarvis-o2lv.onrender.com'), true);
 });
 
 test('disabling a tool updates health, tools, and the self-model', async () => {

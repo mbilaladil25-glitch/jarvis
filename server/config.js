@@ -23,6 +23,11 @@ function resolvePublicUrl(raw) {
 }
 // The old stark-industries.com domain points at an unrelated site; migrate stale env values to the new domain.
 export const PUBLIC_URL = resolvePublicUrl(process.env.JARVIS_PUBLIC_URL);
+// auto: onrender.com pages redirect only after PUBLIC_URL resolves in DNS.
+const onrenderRedirectText = String(process.env.JARVIS_ONRENDER_REDIRECT || 'auto').trim().toLowerCase();
+export const ONRENDER_REDIRECT_MODE = ['on', 'true', '1', 'yes'].includes(onrenderRedirectText)
+  ? 'on'
+  : ['off', 'false', '0', 'no'].includes(onrenderRedirectText) ? 'off' : 'auto';
 export const UPSTREAM_PROVIDER = process.env.JARVIS_UPSTREAM_PROVIDER || 'helix';
 export const UPSTREAM_MODEL = process.env.JARVIS_UPSTREAM_MODEL || 'cohere/command-a';
 export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, '');
