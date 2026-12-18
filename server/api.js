@@ -17,8 +17,8 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const versionFile = path.join(here, '..', 'public', 'version.json');
 
-const DESKTOP_MESSAGE = 'That feature needs the local JARVIS desktop bridge. This hosted console keeps chat, reports, images, memory and browser voice.';
-const DESKTOP_ONLY = [
+const LOCAL_ONLY_MESSAGE = 'That feature needs the local JARVIS service on your PC. This hosted console keeps chat, reports, images, memory and browser voice.';
+const LOCAL_ONLY_ROUTES = [
   /^pc(?:\/|$)/, /^download(?:\/|$)/, /^file-download$/, /^open$/, /^sd(?:\/|$)/,
   /^bluetooth$/, /^scan(?:\/|$)/, /^brief$/, /^mouth(?:\/|$)/,
   /^mcp(?:\/|$)/, /^media(?:\/|$)/, /^pcstream(?:\/|$)/,
@@ -329,8 +329,8 @@ export async function handleApi(req, res, pathname) {
     return;
   }
 
-  if (DESKTOP_ONLY.some((re) => re.test(route))) {
-    sendJson(res, 501, { ok: false, error: DESKTOP_MESSAGE });
+  if (LOCAL_ONLY_ROUTES.some((re) => re.test(route))) {
+    sendJson(res, 501, { ok: false, error: LOCAL_ONLY_MESSAGE });
     return;
   }
 

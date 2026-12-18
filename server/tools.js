@@ -25,7 +25,7 @@ function cleanArg(input) {
 function cleanCity(input) {
   return cleanArg(input)
     .replace(/^the\s+/i, '')
-    .replace(/\b(?:right now|now|today|tonight|tomorrow|this week|this weekend|please|for me|sir)\b/gi, ' ')
+    .replace(/\b(?:right now|now|today|tonight|tomorrow|this week|this weekend|please|for me|sir|ma'?am|mam)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .replace(/[,\s]+$/g, '')
     .trim()

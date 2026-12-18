@@ -8,7 +8,7 @@ import { DATA_DIR, PC_CONTROL_ENABLED, PC_CONTROL_TOKEN } from './config.js';
 import { readJson, sendJson } from './http.js';
 import { RESEARCH_UA, tidy, decodeEntities, stripTags, htmlToText, readLimitedText, wikiSearch, newsSearch } from './research-utils.js';
 import {
-  CLOSE_WINDOW_PS, RESTORE_WINDOW_PS, WAIT_WINDOW_GONE_PS, WINDOW_META_PS,
+  CLOSE_WINDOW_PS, SHOW_WINDOW_PS, FOCUS_WINDOW_PS, WAIT_WINDOW_GONE_PS, WINDOW_META_PS,
   CLIPBOARD_GET_PS, CLIPBOARD_SET_PS, APPS_PS, APP_LAUNCH_PS, CLOSE_PS,
   RUN_COMMAND_PS, suspendPowerScript,
 } from './pc-scripts.js';
@@ -49,6 +49,7 @@ const BROWSER_TITLE_PATTERNS = Object.freeze({
   firefox: /\bfirefox\b/i,
 });
 const WINDOW_ACTIONS = new Set(['focus', 'activate', 'close', 'minimize', 'maximize', 'restore', 'move', 'resize']);
+const MOUSE_ACTIONS = new Set(['position', 'get_position', 'get', 'move', 'click', 'left_click', 'right_click', 'middle_click', 'double_click', 'down', 'up', 'scroll', 'drag']);
 const BROWSER_ACTIONS = new Set([
   'navigate', 'new_tab', 'close_tab', 'reopen_tab', 'reload', 'hard_reload', 'back', 'forward',
   'find', 'new_window', 'incognito', 'downloads', 'history', 'zoom_in', 'zoom_out', 'zoom_reset',
@@ -325,6 +326,12 @@ async function findWindow(nut, query) {
   for (const w of wins) {
     if (String(w.windowHandle) !== q) continue;
     if (!meta || meta.get(q)) return w;
+    // A minimized or cloaked window can be missing from the metadata snapshot.
+    // Trust an explicit hwnd when the window still exists and has a title.
+    try {
+      const title = String(await w.title || '').trim();
+      if (title) return w;
+    } catch {}
     break;
   }
   let partial = null;
@@ -341,25 +348,75 @@ async function findWindow(nut, query) {
   throw notFound(`Window not found: ${clip(q, 80)}`);
 }
 
+async function activeWindowMatches(nut, w) {
+  try {
+    const active = await nut.getActiveWindow();
+    return String(active.windowHandle) === String(w.windowHandle);
+  } catch {
+    return false;
+  }
+}
+
 async function focusWindow(nut, w, message = 'Could not bring the window to the foreground; no keys were sent.') {
   let ok = true;
   try { ok = await w.focus(); } catch { ok = false; }
-  if (ok === false) {
-    try {
-      await restoreWindowHandle(w.windowHandle);
-      await sleep(140);
-      ok = await w.focus();
-    } catch { ok = false; }
+  if (ok !== false) {
+    for (let i = 0; i < 5; i += 1) {
+      await sleep(70);
+      if (await activeWindowMatches(nut, w)) return;
+    }
   }
-  if (ok === false) throw new PcError(message, 500);
-  for (let i = 0; i < 8; i += 1) {
-    await sleep(70);
-    try {
-      const active = await nut.getActiveWindow();
-      if (String(active.windowHandle) === String(w.windowHandle)) return;
-    } catch {}
+  // Windows blocks SetForegroundWindow from background processes. Use the native
+  // helper, which restores the window, attaches input and raises it without key taps.
+  try { await focusWindowHandle(w.windowHandle); } catch {}
+  for (let i = 0; i < 12; i += 1) {
+    await sleep(90);
+    if (await activeWindowMatches(nut, w)) return;
   }
   throw new PcError(message, 409);
+}
+
+const WINDOW_TARGET_RETRIES = 1;
+
+function windowTarget(body) {
+  if (body.window !== undefined && body.window !== null && typeof body.window !== 'string') {
+    throw bad('window must be a window title or hwnd.');
+  }
+  if (body.title !== undefined && body.title !== null && typeof body.title !== 'string') {
+    throw bad('title must be a window title.');
+  }
+  const hwnd = body.hwnd !== undefined && body.hwnd !== null ? String(body.hwnd).trim() : '';
+  if (hwnd && !/^\d+$/.test(hwnd)) throw bad('hwnd must be a window handle number.');
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const windowTitle = typeof body.window === 'string' ? body.window.trim() : '';
+  const query = hwnd || title || windowTitle;
+  if (!query) return null;
+  if (query.length > 300) throw bad('Window title is too long.');
+  return query;
+}
+
+async function windowTargetForInput(nut, query) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const w = await findWindow(nut, query);
+      const screen = await screenSize(nut);
+      const info = await describeWindow(w, screen);
+      if (!info) throw notFound(`Window not found: ${clip(query, 80)}`);
+      return { w, info };
+    } catch (err) {
+      if (!(err instanceof PcError) || err.status !== 404 || attempt >= WINDOW_TARGET_RETRIES) throw err;
+      await sleep(300);
+    }
+  }
+}
+
+async function focusTargetWindow(nut, query, message) {
+  if (!query) return null;
+  const target = await windowTargetForInput(nut, query);
+  await focusWindow(nut, target.w, message);
+  const screen = await screenSize(nut);
+  const info = (await describeWindow(target.w, screen)) || target.info;
+  return { w: target.w, info };
 }
 
 function modifierKey(nut, name) {
@@ -466,26 +523,30 @@ async function sendKeySequence(nut, raw) {
 async function typeText(nut, text, { submit = false } = {}) {
   const value = String(text ?? '');
   let pasted = false;
-  // Long text goes through a temporary clipboard paste so it stays inside the
-  // client's 12 second request timeout. The previous clipboard text is restored.
-  if (value.length > 200) {
-    let previous;
-    try { previous = await readClipboardText(); } catch {}
-    if (previous !== undefined) {
+  // Clipboard paste stays fast, keeps every character and supports Unicode and
+  // long text. Plain and rich text clipboards are restored as text afterward. If
+  // the clipboard holds binary data (for example an image or files), JARVIS leaves
+  // it alone and types the keys instead.
+  if (value) {
+    let info = null;
+    try { info = await readClipboardInfo(); } catch {}
+    if (info && !info.hasBinary) {
       try {
         await writeClipboardText(value);
         await sleep(60);
         await nut.keyboard.type(nut.Key.LeftControl, nut.Key.V);
-        await sleep(150);
+        // The keyboard library sends key combinations with internal delays, so wait
+        // long enough for the paste to finish before restoring the old clipboard text.
+        await sleep(1000);
         pasted = true;
       } catch {
         pasted = false;
       } finally {
-        try { await writeClipboardText(previous); } catch {}
+        try { await writeClipboardText(info.text); } catch {}
       }
     }
   }
-  if (!pasted) {
+  if (!pasted && value) {
     const lines = value.split(/\r\n|\r|\n/);
     for (let i = 0; i < lines.length; i += 1) {
       if (lines[i]) await nut.keyboard.type(lines[i]);
@@ -538,14 +599,8 @@ async function windowAction(nut, body) {
     return { ok: true, detail: `Closed window: ${title}`, window: before };
   }
   if (action === 'minimize') {
-    await focusWindow(nut, w);
-    const wasMaximized = Boolean(before?.maximized);
-    await sendKeySequence(nut, 'win+down');
-    await sleep(wasMaximized ? 220 : 120);
-    if (wasMaximized) {
-      await sendKeySequence(nut, 'win+down');
-      await sleep(120);
-    }
+    await showWindowHandle(w.windowHandle, 6);
+    await sleep(220);
     let fallback = before;
     if (!fallback) {
       const entry = (await getWindowMeta().catch(() => null))?.get(String(w.windowHandle));
@@ -554,14 +609,13 @@ async function windowAction(nut, body) {
     return { ok: true, detail: `Minimized ${title}`, window: { ...fallback, minimized: true, maximized: false } };
   }
   if (action === 'maximize') {
-    await focusWindow(nut, w);
-    await sendKeySequence(nut, 'win+up');
-    await sleep(200);
+    await showWindowHandle(w.windowHandle, 3);
+    await sleep(220);
     return { ok: true, detail: `Maximized ${title}`, window: await current() };
   }
   if (action === 'restore') {
-    await restoreWindowHandle(w.windowHandle);
-    await sleep(160);
+    await showWindowHandle(w.windowHandle, 9);
+    await sleep(180);
     await focusWindow(nut, w);
     return { ok: true, detail: `Restored ${title}`, window: await current() };
   }
@@ -867,13 +921,14 @@ async function researchAction(body) {
 async function clipboardAction(body) {
   const action = String(body.clipboardAction || '').trim().toLowerCase();
   if (action === 'get') {
-    let text = '';
+    let info;
     try {
-      text = await readClipboardText();
+      info = await readClipboardInfo();
     } catch {
       throw new PcError('Could not read the clipboard. Try again after copying some text.', 500);
     }
-    return { ok: true, text: clip(text, 20000), detail: text ? 'Clipboard read' : 'Clipboard is empty or has no text' };
+    const text = info.text;
+    return { ok: true, text: clip(text, 20000), hasNonText: info.hasNonText, detail: text ? 'Clipboard read' : 'Clipboard is empty or has no text' };
   }
   if (action === 'set' || action === 'clear') {
     const value = action === 'clear' ? '' : body.text;
@@ -893,73 +948,99 @@ async function clipboardAction(body) {
 async function mouseAction(nut, body) {
   const action = String(body.mouseAction || '').trim().toLowerCase();
   if (!action) throw bad('mouseAction is required.');
+  if (!MOUSE_ACTIONS.has(action)) {
+    throw bad('mouseAction must be position, move, click, left_click, right_click, middle_click, double_click, down, up, scroll or drag.');
+  }
   const buttonName = body.button === undefined || body.button === null ? 'left' : String(body.button).trim().toLowerCase();
   if (!['left', 'right', 'middle'].includes(buttonName)) throw bad('button must be left, right or middle.');
   const button = { left: nut.Button.LEFT, right: nut.Button.RIGHT, middle: nut.Button.MIDDLE }[buttonName];
-  const readPosition = () => {
-    const hasX = body.x !== undefined && body.x !== null;
-    const hasY = body.y !== undefined && body.y !== null;
-    if (hasX !== hasY) throw bad('Give both x and y.');
-    if (!hasX) return null;
-    return { x: requireInt(body.x, 'x'), y: requireInt(body.y, 'y') };
-  };
-  const placeMouse = async (pos) => {
-    if (!pos) return;
-    await nut.mouse.setPosition(pos);
-    await sleep(30);
-  };
+  const passive = action === 'position' || action === 'get_position' || action === 'get';
+  const target = passive ? null : windowTarget(body);
 
-  if (action === 'position' || action === 'get_position' || action === 'get') {
-    const p = await nut.mouse.getPosition();
-    return { ok: true, x: p.x, y: p.y, detail: `Mouse at ${p.x}, ${p.y}` };
+  // Validate every input before focusing a window or moving the mouse.
+  const hasX = body.x !== undefined && body.x !== null;
+  const hasY = body.y !== undefined && body.y !== null;
+  if (hasX !== hasY) throw bad('Give both x and y.');
+  const given = hasX ? { x: requireInt(body.x, 'x'), y: requireInt(body.y, 'y') } : null;
+  let drag = null;
+  if (action === 'drag') {
+    if (!given) throw bad('Give x and y for drag.');
+    drag = {
+      x: given.x,
+      y: given.y,
+      x2: requireInt(body.x2 ?? body.toX, 'x2'),
+      y2: requireInt(body.y2 ?? body.toY, 'y2'),
+    };
   }
-  if (action === 'move') {
-    const pos = readPosition();
-    if (!pos) throw bad('Give x and y for move.');
-    await placeMouse(pos);
-    return { ok: true, x: pos.x, y: pos.y, detail: `Moved mouse to ${pos.x}, ${pos.y}` };
-  }
-  if (action === 'click' || action === 'left_click' || action === 'right_click' || action === 'middle_click' || action === 'double_click') {
-    const pos = readPosition();
-    await placeMouse(pos);
-    let chosen = button;
-    if (action === 'right_click') chosen = nut.Button.RIGHT;
-    else if (action === 'middle_click') chosen = nut.Button.MIDDLE;
-    else if (action === 'left_click') chosen = nut.Button.LEFT;
-    if (action === 'double_click') await nut.mouse.doubleClick(chosen);
-    else await nut.mouse.click(chosen);
-    return { ok: true, detail: `Mouse ${action.replace(/_/g, ' ')}` };
-  }
-  if (action === 'down' || action === 'up') {
-    const pos = readPosition();
-    await placeMouse(pos);
-    if (action === 'down') await nut.mouse.pressButton(button);
-    else await nut.mouse.releaseButton(button);
-    return { ok: true, detail: `Mouse button ${action} (${buttonName})` };
-  }
+  if (action === 'move' && !given && !target) throw bad('Give x and y for move.');
+  let direction = '';
+  let amount = 0;
   if (action === 'scroll') {
-    const pos = readPosition();
-    await placeMouse(pos);
-    const direction = String(body.direction || 'down').trim().toLowerCase();
+    direction = String(body.direction || 'down').trim().toLowerCase();
     if (!['up', 'down', 'left', 'right'].includes(direction)) throw bad('direction must be up, down, left or right.');
-    let amount = body.amount;
+    amount = body.amount;
     if (amount === undefined || amount === null) {
       amount = body.delta !== undefined && body.delta !== null ? Math.abs(Number(body.delta)) : 3;
     }
     if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 1 || amount > 50) {
       throw bad('amount must be a whole number between 1 and 50.');
     }
+  }
+
+  if (passive) {
+    const p = await nut.mouse.getPosition();
+    return { ok: true, x: p.x, y: p.y, detail: `Mouse at ${p.x}, ${p.y}` };
+  }
+  const focused = target
+    ? await focusTargetWindow(nut, target, 'Could not focus the target window; no mouse actions were sent.')
+    : null;
+  const offset = focused ? { x: focused.info.x, y: focused.info.y } : { x: 0, y: 0 };
+  const center = focused
+    ? { x: offset.x + Math.round(focused.info.width / 2), y: offset.y + Math.round(focused.info.height / 2) }
+    : null;
+  const position = given ? { x: given.x + offset.x, y: given.y + offset.y } : center;
+  const placeMouse = async (pos) => {
+    if (!pos) return;
+    await nut.mouse.setPosition(pos);
+    await sleep(30);
+  };
+  const where = focused?.info?.title ? ` in ${clip(focused.info.title, 80)}` : '';
+
+  if (action === 'move') {
+    const pos = position || given;
+    if (!pos) throw bad('Give x and y for move.');
+    await placeMouse(pos);
+    return { ok: true, x: pos.x, y: pos.y, detail: `Moved mouse to ${pos.x}, ${pos.y}${where}` };
+  }
+  if (action === 'click' || action === 'left_click' || action === 'right_click' || action === 'middle_click' || action === 'double_click') {
+    await placeMouse(position);
+    let chosen = button;
+    if (action === 'right_click') chosen = nut.Button.RIGHT;
+    else if (action === 'middle_click') chosen = nut.Button.MIDDLE;
+    else if (action === 'left_click') chosen = nut.Button.LEFT;
+    if (action === 'double_click') await nut.mouse.doubleClick(chosen);
+    else await nut.mouse.click(chosen);
+    return { ok: true, detail: `Mouse ${action.replace(/_/g, ' ')}${where}` };
+  }
+  if (action === 'down' || action === 'up') {
+    await placeMouse(position);
+    if (action === 'down') await nut.mouse.pressButton(button);
+    else await nut.mouse.releaseButton(button);
+    return { ok: true, detail: `Mouse button ${action} (${buttonName})${where}` };
+  }
+  if (action === 'scroll') {
+    await placeMouse(position);
     if (direction === 'up') await nut.mouse.scrollUp(amount);
     else if (direction === 'down') await nut.mouse.scrollDown(amount);
     else if (direction === 'right') await nut.mouse.scrollRight(amount);
     else await nut.mouse.scrollLeft(amount);
-    return { ok: true, detail: `Scrolled ${direction} ${amount} step(s)` };
+    return { ok: true, detail: `Scrolled ${direction} ${amount} step(s)${where}` };
   }
-  if (action === 'drag') {
-    const x = requireInt(body.x, 'x');
-    const y = requireInt(body.y, 'y');
-    const x2 = requireInt(body.x2 ?? body.toX, 'x2');
-    const y2 = requireInt(body.y2 ?? body.toY, 'y2');
+  if (action === 'drag' && drag) {
+    const x = drag.x + offset.x;
+    const y = drag.y + offset.y;
+    const x2 = drag.x2 + offset.x;
+    const y2 = drag.y2 + offset.y;
     await nut.mouse.setPosition({ x, y });
     await sleep(30);
     await nut.mouse.pressButton(button);
@@ -973,7 +1054,7 @@ async function mouseAction(nut, body) {
     } finally {
       await nut.mouse.releaseButton(button);
     }
-    return { ok: true, x: x2, y: y2, detail: `Dragged from ${x}, ${y} to ${x2}, ${y2}` };
+    return { ok: true, x: x2, y: y2, detail: `Dragged from ${x}, ${y} to ${x2}, ${y2}${where}` };
   }
   throw bad('mouseAction must be position, move, click, left_click, right_click, middle_click, double_click, down, up, scroll or drag.');
 }
@@ -1014,18 +1095,35 @@ function screenshotPayload(shot) {
 async function typeAction(nut, body) {
   const text = typeof body.text === 'string' ? body.text : '';
   const submit = body.submit === true;
-  if (!text && !submit) throw bad('Give text to type.');
+  const clear = body.clear === true;
+  if (!text && !submit && !clear) throw bad('Give text to type.');
   if (text.length > MAX_TEXT) throw bad(`Text must be ${MAX_TEXT} characters or fewer.`);
   if (text.includes('\0')) throw bad('Text contains a null character.');
+  const target = windowTarget(body);
+  const focused = await focusTargetWindow(nut, target, 'Could not focus the target window; no text was typed.');
+  if (clear) {
+    await sendKeySequence(nut, 'ctrl+a');
+    await sleep(40);
+    await sendKeySequence(nut, 'backspace');
+    await sleep(50);
+  }
   await typeText(nut, text, { submit });
-  return { ok: true, detail: submit ? 'Typed and pressed Enter' : 'Typed into the focused window' };
+  const where = focused?.info?.title ? ` in ${clip(focused.info.title, 80)}` : ' into the focused window';
+  return { ok: true, detail: submit ? `Typed${where} and pressed Enter` : `Typed${where}` };
 }
 
 async function keysAction(nut, body) {
   const raw = typeof body.keys === 'string' ? body.keys.trim() : '';
   if (!raw) throw bad('Give a key or key combination, for example ctrl+l.');
-  await sendKeySequence(nut, raw);
-  return { ok: true, detail: `Pressed ${clip(raw, 80)}` };
+  const combos = parseKeySequence(nut, raw);
+  const target = windowTarget(body);
+  const focused = await focusTargetWindow(nut, target, 'Could not focus the target window; no keys were sent.');
+  for (const combo of combos) {
+    await nut.keyboard.type(...combo);
+    await sleep(45);
+  }
+  const where = focused?.info?.title ? ` in ${clip(focused.info.title, 80)}` : '';
+  return { ok: true, detail: `Pressed ${clip(raw, 80)}${where}` };
 }
 
 // ---------- PowerShell built-ins for apps, close, clipboard, shell, terminal, power ----------
@@ -1147,10 +1245,17 @@ async function closeWindowHandle(hwnd) {
   await runPs(CLOSE_WINDOW_PS, { timeoutMs: 8000, env: { JARVIS_ARG_HWND: raw } });
 }
 
-async function restoreWindowHandle(hwnd) {
+async function showWindowHandle(hwnd, cmd) {
   const raw = String(hwnd ?? '').trim();
-  if (!/^\d+$/.test(raw)) throw new PcError('Could not restore this window.', 500);
-  await runPs(RESTORE_WINDOW_PS, { timeoutMs: 8000, env: { JARVIS_ARG_HWND: raw } });
+  if (!/^\d+$/.test(raw)) throw new PcError('Could not change this window.', 500);
+  await runPs(SHOW_WINDOW_PS, { timeoutMs: 8000, env: { JARVIS_ARG_HWND: raw, JARVIS_ARG_SHOW_CMD: String(cmd) } });
+}
+
+async function focusWindowHandle(hwnd) {
+  const raw = String(hwnd ?? '').trim();
+  if (!/^\d+$/.test(raw)) throw new PcError('Could not focus this window.', 500);
+  const data = await runPs(FOCUS_WINDOW_PS, { timeoutMs: 8000, env: { JARVIS_ARG_HWND: raw } });
+  return data.focused === true;
 }
 
 async function getWindowMeta() {
@@ -1172,9 +1277,17 @@ async function getWindowMeta() {
   return map;
 }
 
-async function readClipboardText() {
+async function readClipboardInfo() {
   const data = await runPs(CLIPBOARD_GET_PS, { timeoutMs: 8000, sta: true });
-  return String(data.text ?? '');
+  return {
+    text: String(data.text ?? ''),
+    hasNonText: data.hasNonText === true,
+    hasBinary: data.hasBinary === true,
+  };
+}
+
+async function readClipboardText() {
+  return (await readClipboardInfo()).text;
 }
 
 async function writeClipboardText(value) {

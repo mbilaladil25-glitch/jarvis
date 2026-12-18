@@ -24,7 +24,7 @@ Run the server checks (tool database, health, self-model, chat prompt with a fak
 npm test
 ```
 
-On Windows, set `JARVIS_PC_LIVE=1` to also test the clipboard round-trip and a temporary Calculator window restore and close.
+On Windows, set `JARVIS_PC_LIVE=1` to also test the clipboard round-trip, a temporary Calculator window minimize, restore and close, and window-targeted ASCII, Unicode and long typing plus keys in a temporary Notepad window. The live tests skip if Calculator or Notepad is already open, or if the clipboard holds non-text data.
 
 ## The AI
 
@@ -37,7 +37,7 @@ On Windows, set `JARVIS_PC_LIVE=1` to also test the clipboard round-trip and a t
 
 It supports text, images attached in the console, SSE streaming, and a plain JSON reply for connection tests.
 
-JARVIS uses a direct, uncensored house style. It does not add moral lectures, safety disclaimers, or refusal boilerplate, and it stays in the calm, dry JARVIS character. The only hard limits are sexual content involving minors and credible or actionable real-world violence. The upstream model may still refuse some requests on its own.
+The persona is locked to `JARVIS_PROMPT` in `server/persona.js`. Client `system` fields, system-role messages, saved browser prompts and persona editors are ignored, so the hosted prompt cannot be overridden from the browser. The only per-user choice is the honorific: send `"honorific": "sir"` or `"honorific": "ma'am"` (any other value defaults to `"sir"`). In the console, open **Settings → Persona & address** and slide between **Male (Sir)** and **Female (Ma'am)**; the choice is saved in this browser and sent with each chat turn. Server-side prompt text, tool replies and local quick replies use the chosen title.
 
 ### Live tools
 
@@ -106,8 +106,8 @@ Setup on the Windows PC:
 
 1. Run `npm install` once, then `npm start`.
 2. Open `http://127.0.0.1:10000` (or your `PORT`) in Brave.
-3. Open **PC Control**, click **Connect**, and paste the local link `http://127.0.0.1:10000/api` and the token. The token is `JARVIS_PC_TOKEN` if you set it (minimum 16 characters). If it is unset, JARVIS creates a random token on first use in `data/jarvis-pc-token.txt`.
-4. Press **Connect**. After that the panel tabs and chat commands (`pc status`, `type ...`, `browser go to ...`) use the PC.
+3. Open **PC Control**. On that same computer the panel connects to its PC controls by itself. If it does not, click **Connect** and paste the local link `http://127.0.0.1:10000/api` and the token. The token is `JARVIS_PC_TOKEN` if you set it (minimum 16 characters). If it is unset, JARVIS creates a random token on first use in `data/jarvis-pc-token.txt`.
+4. After that the panel tabs and chat commands (`pc status`, `type ...`, `type into Notepad: hello`, `type hello into Notepad`, `open notepad`, `click 400 300`, `browser go to ...`) use the PC. In the panel, pick a **Target window** to type, press keys, click, scroll and send shortcuts into another app; JARVIS focuses that window first, so clicking the panel does not steal your text. In chat, `open app <name>` always launches a PC app; plain `open <name>` opens a JARVIS panel when the name matches one (for example `open settings` or `open browser`).
 
 Use the same host name in the page and the link (`127.0.0.1` with `127.0.0.1`) so the browser treats the call as same-origin. Set `JARVIS_PC_CONTROL=off` to disable PC control.
 
@@ -129,9 +129,9 @@ All actions are `POST /api/pc` with JSON `{ "action": "...", ... }` and the toke
 | `apps` | — | Start Menu apps (`name`, `appId`) |
 | `app` | `name` (e.g. `brave`, `notepad`, `terminal`, `vscode`), optional `args` | Open an app |
 | `close` | `name` (process or window title), optional `force: true` | Close all matching app windows gracefully and check that they closed. If a save or confirmation dialog blocks it, the call returns an error; `force: true` kills the app's processes, but never shared Windows host processes |
-| `type` | `text`, optional `submit: true` | Type into the focused window |
-| `keys` | `keys` (e.g. `ctrl+l`, `alt+tab`, `ctrl+c,ctrl+v`, `win+up`) | Press keys or hotkeys |
-| `mouse` | `mouseAction`: `position`, `move`, `click`, `left_click`, `right_click`, `middle_click`, `double_click`, `down`, `up`, `scroll`, `drag`; `x`, `y`, optional `button`, `direction`, `amount`, `x2`, `y2` | Mouse control |
+| `type` | `text`, optional `submit: true`, `clear: true`, `title`, `hwnd` or `window` | Type into the focused window, or focus the named window first. `clear: true` replaces the current field text (Ctrl+A, Backspace). Text is pasted through the clipboard so every character arrives exactly, including Unicode and long text, then the old clipboard text is restored. If the clipboard holds binary data such as an image or files, JARVIS leaves it alone and types the keys instead |
+| `keys` | `keys` (e.g. `ctrl+l`, `alt+tab`, `ctrl+c,ctrl+v`, `win+up`), optional `title`, `hwnd` or `window` | Press keys or hotkeys, in the focused window or the named window |
+| `mouse` | `mouseAction`: `position`, `move`, `click`, `left_click`, `right_click`, `middle_click`, `double_click`, `down`, `up`, `scroll`, `drag`; `x`, `y`, optional `button`, `direction`, `amount`, `x2`, `y2`, `title`, `hwnd` or `window` | Mouse control. With `title`/`hwnd`/`window`, JARVIS focuses that window first, `x`/`y` (and drag `x2`/`y2`) are measured from the window's top-left corner, and missing `x`/`y` use the centre of the window |
 | `browser` | `browserAction`: `navigate` (with `target`), `new_tab`, `close_tab`, `reopen_tab`, `reload`, `hard_reload`, `back`, `forward`, `find`, `new_window`, `incognito`, `downloads`, `history`, `zoom_in`, `zoom_out`, `zoom_reset`, `scroll_down`, `scroll_up`, `fullscreen`; optional `browser`: `default`, `brave`, `chrome`, `edge`, `firefox` | Control the open browser window; opens Brave first if no browser window is open |
 | `url` | `url`, optional `browser` | Open a link in the default browser or a named browser |
 | `research` | `researchAction`: `open` (`url`), `search` (`query`), `read`, `close` | Read pages or search the web in the research tab |
@@ -152,6 +152,16 @@ curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 
   -d '{"action":"mouse","mouseAction":"click","x":400,"y":300}'
 curl -o shot.png http://127.0.0.1:10000/api/pc/screenshot -H "Authorization: Bearer $TOKEN"
 ```
+
+Chat and voice commands for the PC:
+
+- `type <text>` or `type <text> and press enter` types into the focused window.
+- `type into <window>: <text>`, `type "<text>" into <window>` or `type <text> into <window>` focuses that window, then types (add `and press enter` at the end to submit). If the named window does not exist, the plain `type <text> into <window>` form types the whole sentence into the focused window instead.
+- `press <keys>` and `press <keys> in <window>` send a shortcut or key.
+- `click`, `click <x> <y>`, `click in <window>`, `click in <window> at <x> <y>`, `double click`, `right click`, `scroll up`, `scroll down` drive the mouse. With no window and no coordinates, `click` and `scroll` act at the current mouse position.
+- `open app <app>` always launches a PC app; `open <app>` also launches PC apps but keeps JARVIS panels for panel names such as `settings` or `browser`. `close app <name>` closes an app.
+- `focus <window>`, `maximize <window>`, `minimize <window>` and `restore <window>` manage windows.
+- `browser go to <url>`, `lock pc`, `sleep pc` and `pc status` cover browsing, power and status.
 
 The API controls this PC only. The hosted Render URL cannot reach your computer.
 

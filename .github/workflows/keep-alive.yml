@@ -21,7 +21,7 @@ jobs:
       - name: Ping the health endpoint
         run: |
           ok=0
-          for url in https://jarvis-o2lv.onrender.com/api/health https://stark-industries.com/api/health; do
+          for url in https://stark-industries.onrender.com/api/health https://jarvis-o2lv.onrender.com/api/health https://stark-industries.com/api/health; do
             if curl --fail --silent --show-error --connect-timeout 10 --max-time 65 "$url" > /dev/null; then
               echo "Awake: $url"
               ok=1

@@ -7,11 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { FOCUS_WINDOW_PS } from '../server/pc-scripts.js';
 
 // End-to-end checks for the local PC control API.
 // Native PC calls are read-only (status, window list, apps, mouse position,
 // echo command, screenshot); input and power actions are only validation-tested.
-// Set JARVIS_PC_LIVE=1 to also run a clipboard round-trip that restores the old text.
+// Set JARVIS_PC_LIVE=1 to also run a clipboard round-trip that restores the old text
+// and window-targeted typing into a temporary Notepad window.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-pc-test-'));
@@ -200,10 +202,16 @@ test('PC control validates input before running dangerous actions', { skip: IS_W
     { action: 'bogus' },
     { action: 'type', text: 5 },
     { action: 'type', text: 'x'.repeat(4001) },
+    { action: 'type', text: 'hello', hwnd: 'abc' },
+    { action: 'type', text: 'hello', window: 7 },
+    { action: 'type', text: 'hello', title: 'x'.repeat(301) },
     { action: 'keys', keys: 'ctrl+notakey' },
     { action: 'keys', keys: 'ctrl+alt' },
+    { action: 'keys', keys: 'enter', hwnd: 'abc' },
     { action: 'mouse', mouseAction: 'move', x: 'a', y: 2 },
     { action: 'mouse', mouseAction: 'click', button: 'side' },
+    { action: 'mouse', mouseAction: 'click', title: 'notepad', x: 10 },
+    { action: 'mouse', mouseAction: 'explode', title: 'x' },
     { action: 'mouse', mouseAction: 'drag', x: 1, y: 2, x2: 3 },
     { action: 'window', windowAction: 'focus' },
     { action: 'window', windowAction: 'explode', title: 'x' },
@@ -372,12 +380,16 @@ test(
 test(
   'PC control clipboard reads an empty clipboard and round-trips text',
   { skip: !IS_WIN ? 'Windows only' : (process.env.JARVIS_PC_LIVE === '1' ? false : 'set JARVIS_PC_LIVE=1 to allow a temporary clipboard change') },
-  async () => {
+  async (t) => {
     const post = (body) => api('/api/pc', { method: 'POST', headers: auth, body });
     const original = await post({ action: 'clipboard', clipboardAction: 'get' });
     assert.equal(original.status, 200, original.text.slice(0, 200));
     assert.equal(original.json.ok, true);
     assert.equal(typeof original.json.text, 'string');
+    if (original.json.hasNonText) {
+      t.skip('Clipboard holds non-text data; leaving it untouched');
+      return;
+    }
     const marker = `jarvis-pc-clipboard-${Date.now()}`;
     try {
       const setRes = await post({ action: 'clipboard', clipboardAction: 'set', text: marker });
@@ -398,3 +410,92 @@ test(
     }
   },
 );
+
+test(
+  'PC control types ASCII, Unicode and long text into a targeted Notepad window and uses targeted keys',
+  { skip: !IS_WIN ? 'Windows only' : (process.env.JARVIS_PC_LIVE === '1' ? false : 'set JARVIS_PC_LIVE=1 to allow a temporary Notepad window') },
+  async (t) => {
+    const post = (body) => api('/api/pc', { method: 'POST', headers: auth, body });
+    const listPads = async () => {
+      const list = await post({ action: 'window', windowAction: 'list' });
+      assert.equal(list.status, 200, list.text.slice(0, 200));
+      return (list.json.windows || []).filter((w) => /notepad/i.test(w.title) || /notepad/i.test(w.process || ''));
+    };
+    if ((await listPads()).length) {
+      t.skip('Notepad is already open; leaving it untouched');
+      return;
+    }
+    const original = await post({ action: 'clipboard', clipboardAction: 'get' });
+    assert.equal(original.status, 200, original.text.slice(0, 200));
+    if (original.json.hasNonText) {
+      t.skip('Clipboard holds non-text data; leaving it untouched');
+      return;
+    }
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-pc-notepad-'));
+    const tempFile = path.join(tempDir, 'jarvis-pc-test.txt');
+    fs.writeFileSync(tempFile, '');
+    // Start lines with a capital letter so Notepad's own auto-capitalize setting does not change the text.
+    const marker = `Jarvis typed this ${Date.now()}`;
+    const longLine = `Jarvis long typing check ${Date.now()} `.repeat(8).trim();
+    const combined = `Second line ${Date.now()}\nCafé ☕ 日本語 😀\n${longLine}`;
+    let target = null;
+    try {
+      const started = await post({ action: 'app', name: 'Notepad', args: `"${tempFile}"` });
+      assert.equal(started.status, 200, started.text.slice(0, 300));
+      for (let i = 0; i < 40 && !target; i += 1) {
+        await sleep(250);
+        const pads = await listPads();
+        target = pads.find((w) => /jarvis-pc-test\.txt/i.test(w.title || '')) || null;
+      }
+      assert.ok(target, 'Notepad window for the temporary test file did not appear');
+      const typed = await post({ action: 'type', text: marker, hwnd: target.hwnd });
+      assert.equal(typed.status, 200, typed.text.slice(0, 300));
+      const copied = await post({ action: 'keys', keys: 'ctrl+a,ctrl+c', hwnd: target.hwnd });
+      assert.equal(copied.status, 200, copied.text.slice(0, 300));
+      await sleep(300);
+      const clip = await post({ action: 'clipboard', clipboardAction: 'get' });
+      assert.equal(clip.status, 200, clip.text.slice(0, 300));
+      assert.equal(clip.json.ok, true);
+      assert.equal(String(clip.json.text || '').replace(/\r\n/g, '\n'), marker);
+      const cleared = await post({ action: 'keys', keys: 'ctrl+a,backspace', hwnd: target.hwnd });
+      assert.equal(cleared.status, 200, cleared.text.slice(0, 300));
+      await sleep(150);
+      const typed2 = await post({ action: 'type', text: combined, hwnd: target.hwnd });
+      assert.equal(typed2.status, 200, typed2.text.slice(0, 300));
+      const copied2 = await post({ action: 'keys', keys: 'ctrl+a,ctrl+c', hwnd: target.hwnd });
+      assert.equal(copied2.status, 200, copied2.text.slice(0, 300));
+      await sleep(300);
+      const clip2 = await post({ action: 'clipboard', clipboardAction: 'get' });
+      assert.equal(clip2.status, 200, clip2.text.slice(0, 300));
+      assert.equal(clip2.json.ok, true);
+      assert.equal(String(clip2.json.text || '').replace(/\r\n/g, '\n'), combined);
+      // Save the temporary file so closing the window will not show a save prompt.
+      const saved = await post({ action: 'keys', keys: 'ctrl+s', hwnd: target.hwnd });
+      assert.equal(saved.status, 200, saved.text.slice(0, 300));
+      await sleep(400);
+      const savedText = fs.readFileSync(tempFile, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+      assert.equal(savedText.trimEnd(), combined.trimEnd());
+    } finally {
+      const pads = await listPads().catch(() => []);
+      const ours = target ? pads.find((w) => String(w.hwnd) === String(target.hwnd)) : null;
+      if (ours) {
+        const closed = await post({ action: 'window', windowAction: 'close', hwnd: ours.hwnd }).catch(() => null);
+        if (!closed || closed.status !== 200) {
+          const retry = await listPads().catch(() => []);
+          // Only force-close when our test window is the only Notepad window, so other Notepad work is never touched.
+          if (retry.length === 1 && String(retry[0].hwnd) === String(ours.hwnd) && target) {
+            await post({ action: 'close', name: 'Notepad', force: true }).catch(() => {});
+          }
+        }
+      }
+      const restored = await post({ action: 'clipboard', clipboardAction: 'set', text: original.json.text || '' });
+      assert.equal(restored.status, 200, 'could not restore the original clipboard text');
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('PC control focus helper does not send synthetic key taps that can play Windows sounds', () => {
+  assert.doesNotMatch(FOCUS_WINDOW_PS, /keybd_event|SendInput|keyTap|mouse_event|VK_MENU|0x12/i);
+  assert.match(FOCUS_WINDOW_PS, /SetForegroundWindow/);
+});

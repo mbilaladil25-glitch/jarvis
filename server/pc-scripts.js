@@ -15,19 +15,67 @@ if (-not [JWinCloseMsg]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Ze
 $result = @{ ok = $true }
 `;
 
-export const RESTORE_WINDOW_PS = String.raw`
+export const SHOW_WINDOW_PS = String.raw`
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public class JWinRestore {
+public class JWinShow {
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
 }
 "@
 $hwnd = [IntPtr][int64]$env:JARVIS_ARG_HWND
-if (-not [JWinRestore]::IsWindow($hwnd)) { throw 'The window no longer exists.' }
-[void][JWinRestore]::ShowWindowAsync($hwnd, 9)
+$cmd = [int]$env:JARVIS_ARG_SHOW_CMD
+if (-not [JWinShow]::IsWindow($hwnd)) { throw 'The window no longer exists.' }
+[void][JWinShow]::ShowWindowAsync($hwnd, $cmd)
 $result = @{ ok = $true }
+`;
+
+export const FOCUS_WINDOW_PS = String.raw`
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class JWinFocus {
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+  public static bool Force(IntPtr h) {
+    if (!IsWindow(h)) return false;
+    if (GetForegroundWindow() == h && !IsIconic(h)) return true;
+    if (IsIconic(h)) { ShowWindowAsync(h, 9); System.Threading.Thread.Sleep(120); }
+    uint pid;
+    uint fore = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+    uint target = GetWindowThreadProcessId(h, out pid);
+    uint cur = GetCurrentThreadId();
+    bool a1 = false, a2 = false;
+    try {
+      if (fore != 0 && fore != cur) a1 = AttachThreadInput(cur, fore, true);
+      if (target != 0 && target != cur) a2 = AttachThreadInput(cur, target, true);
+      ShowWindow(h, 5);
+      BringWindowToTop(h);
+      SetForegroundWindow(h);
+      if (GetForegroundWindow() != h) SwitchToThisWindow(h, false);
+    } finally {
+      if (a1) AttachThreadInput(cur, fore, false);
+      if (a2) AttachThreadInput(cur, target, false);
+    }
+    System.Threading.Thread.Sleep(80);
+    return GetForegroundWindow() == h;
+  }
+}
+"@
+$hwnd = [IntPtr][int64]$env:JARVIS_ARG_HWND
+if (-not [JWinFocus]::IsWindow($hwnd)) { throw 'The window no longer exists.' }
+$ok = [JWinFocus]::Force($hwnd)
+$result = @{ ok = $true; focused = [bool]$ok }
 `;
 
 export const WAIT_WINDOW_GONE_PS = String.raw`
@@ -69,13 +117,14 @@ public class JWinMeta {
     var list = new List<Info>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
+      bool min = IsIconic(h); bool max = IsZoomed(h);
       int cloaked = 0;
-      if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+      // Minimized apps (for example Calculator) are cloaked by Windows; keep them so restore can find them by hwnd.
+      if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0 && !min) return true;
       var sb = new StringBuilder(512);
       GetWindowText(h, sb, 512);
       if (sb.Length == 0) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
-      bool min = IsIconic(h); bool max = IsZoomed(h);
       RECT r = new RECT();
       if (min) {
         WINDOWPLACEMENT wp = new WINDOWPLACEMENT();
@@ -103,11 +152,28 @@ $result = @{ ok = $true; windows = $out }
 
 export const CLIPBOARD_GET_PS = String.raw`
 $text = ''
+$hasNonText = $false
+$hasBinary = $false
+try {
+  Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+  $obj = [System.Windows.Forms.Clipboard]::GetDataObject()
+  if ($null -ne $obj) {
+    $plainFormats = @('UnicodeText','Text','Locale','OEMText','System.String')
+    $textFormats = @('UnicodeText','Text','Locale','OEMText','System.String','HTML Format','Rich Text Format')
+    $metaFormats = @('EnterpriseDataProtectionId','CanIncludeInClipboardHistory','CanUploadToCloudClipboard','Clipboard Viewer Ignore','ExcludeClipboardContentFromMonitorProcessing','OLE Private Data','Object Descriptor')
+    foreach ($f in @($obj.GetFormats($false))) {
+      $name = [string]$f
+      if ($metaFormats -contains $name) { continue }
+      if ($plainFormats -notcontains $name) { $hasNonText = $true }
+      if ($textFormats -notcontains $name) { $hasBinary = $true }
+    }
+  }
+} catch {}
 try {
   $value = Get-Clipboard -Raw -ErrorAction Stop
   if ($null -ne $value) { $text = [string]$value }
 } catch { $text = '' }
-$result = @{ ok = $true; text = $text }
+$result = @{ ok = $true; text = $text; hasNonText = [bool]$hasNonText; hasBinary = [bool]$hasBinary }
 `;
 
 export const CLIPBOARD_SET_PS = String.raw`

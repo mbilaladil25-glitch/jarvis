@@ -1,5 +1,5 @@
 import { readJson, sendJson } from './http.js';
-import { buildSystemPrompt, countMemoryFacts, createStreamSanitizer, sanitizeReply } from './persona.js';
+import { buildSystemPrompt, countMemoryFacts, createStreamSanitizer, resolveHonorific, sanitizeReply } from './persona.js';
 import { completeChat, openStream } from './upstream.js';
 import { detectToolIntent, formatToolContext, runTool, toolNotice } from './tools.js';
 import { recordExchange } from './journal.js';
@@ -16,15 +16,11 @@ function contentToText(content) {
 
 function prepareMessages(body) {
   const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
-  const sysParts = [];
-  if (typeof body?.system === 'string') sysParts.push(body.system);
   const clean = [];
   for (const m of rawMessages) {
     if (!m || typeof m !== 'object') continue;
-    if (m.role === 'system') {
-      if (typeof m.content === 'string') sysParts.push(m.content);
-      continue;
-    }
+    // System-role messages and body.system are ignored: the server locks the persona.
+    if (m.role === 'system') continue;
     if (m.role !== 'user' && m.role !== 'assistant') continue;
     if (typeof m.content === 'string') {
       const text = m.content.trim();
@@ -48,7 +44,7 @@ function prepareMessages(body) {
   if (!clean.length && typeof body?.message === 'string' && body.message.trim()) {
     clean.push({ role: 'user', content: body.message.trim().slice(0, 12000) });
   }
-  return { messages: clean.slice(-24), systemInput: sysParts.filter(Boolean).join('\n') };
+  return { messages: clean.slice(-24) };
 }
 
 function lastUserText(messages) {
@@ -84,7 +80,8 @@ const SSE_HEADERS = {
 export async function handleChat(req, res) {
   const body = await readJson(req, res);
   if (!body || typeof body !== 'object') return;
-  const { messages, systemInput } = prepareMessages(body);
+  const { messages } = prepareMessages(body);
+  const honorific = resolveHonorific(body.honorific);
   const lastUser = lastUserText(messages);
   if (!messages.length || !lastUser) {
     sendJson(res, 400, { ok: false, error: 'Type a message for Jarvis.' });
@@ -103,7 +100,8 @@ export async function handleChat(req, res) {
   } catch (err) {
     console.warn(`[jarvis] self-model unavailable: ${err?.message || err}`);
   }
-  let system = buildSystemPrompt({ system: systemInput, memory: body.memory, selfModel: selfPrompt });
+  const buildSystem = (live) => buildSystemPrompt({ memory: body.memory, live, selfModel: selfPrompt, honorific });
+  let system = buildSystem();
   const intent = isPing ? null : detectToolIntent(lastUser);
   const startedAt = Date.now();
   const sessionId = getSessionId(req, body);
@@ -155,26 +153,26 @@ export async function handleChat(req, res) {
           return;
         }
         if (!toolResult.ok) {
-          const text = sanitizeReply(toolResult.error);
+          const text = sanitizeReply(toolResult.error, honorific);
           saveExchange({ assistantText: text, provider: 'jarvis-tools', toolName: intent.name, status: 'error', error: toolResult.error });
           sendJson(res, 200, { ok: true, text, provider: 'jarvis-tools', model: 'Jarvis', tool: intent.name });
           return;
         }
         if (toolResult.reply) {
-          const text = sanitizeReply(toolResult.reply);
+          const text = sanitizeReply(toolResult.reply, honorific);
           saveExchange({ assistantText: text, provider: 'jarvis-tools', toolName: intent.name, status: 'ok' });
           sendJson(res, 200, { ok: true, text, provider: 'jarvis-tools', model: 'Jarvis', tool: intent.name });
           return;
         }
         const ctx = formatToolContext(intent, toolResult);
-        if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx, selfModel: selfPrompt });
+        if (ctx) system = buildSystem(ctx);
       }
       const result = await completeChat({ messages, system, signal: ac.signal });
       if (res.writableEnded || res.destroyed) {
         saveExchange({ status: 'error', error: 'client disconnected' });
         return;
       }
-      const text = sanitizeReply(result.text);
+      const text = sanitizeReply(result.text, honorific);
       saveExchange({ assistantText: text, provider: result.provider, status: 'ok' });
       sendJson(res, 200, { ok: true, text, provider: result.provider, model: 'Jarvis', ...(intent ? { tool: intent.name } : {}) });
     } catch (err) {
@@ -214,12 +212,12 @@ export async function handleChat(req, res) {
     assistantText += text;
     if (writeEvent({ token: text })) sentAny = true;
   };
-  const sanitizer = createStreamSanitizer(send);
+  const sanitizer = createStreamSanitizer(send, honorific);
   const finish = (extraEvent, info = {}) => {
     if (extraEvent) errorSent = writeEvent(extraEvent) || errorSent;
     const hadContent = Boolean(assistantText);
     if (!sentAny && !errorSent && !res.destroyed) {
-      writeEvent({ token: "I didn't get an answer from the model, sir. Please try again." });
+      writeEvent({ token: `I didn't get an answer from the model, ${honorific}. Please try again.` });
     }
     if (!res.destroyed && !res.writableEnded) {
       res.write('data: [DONE]\n\n');
@@ -251,18 +249,18 @@ export async function handleChat(req, res) {
       return;
     }
     if (!toolResult.ok) {
-      const text = sanitizeReply(toolResult.error);
+      const text = sanitizeReply(toolResult.error, honorific);
       send(text);
       finish(null, { status: 'error', error: text, provider: 'jarvis-tools', toolName: intent.name });
       return;
     }
     if (toolResult.reply) {
-      send(sanitizeReply(toolResult.reply));
+      send(sanitizeReply(toolResult.reply, honorific));
       finish(null, { status: 'ok', provider: 'jarvis-tools', toolName: intent.name });
       return;
     }
     const ctx = formatToolContext(intent, toolResult);
-    if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx, selfModel: selfPrompt });
+    if (ctx) system = buildSystem(ctx);
   }
 
   if (ac.signal.aborted || res.destroyed) {
