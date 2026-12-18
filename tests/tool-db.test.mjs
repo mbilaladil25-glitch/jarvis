@@ -83,6 +83,7 @@ const child = spawn(process.execPath, ['server/index.js'], {
     JARVIS_JOURNAL: 'on',
     JARVIS_JOURNAL_TOKEN: 'test-token-123',
     JARVIS_TOOL_DB: 'on',
+    JARVIS_PUBLIC_URL: 'https://stark-industries.com',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -100,6 +101,17 @@ async function api(route, { method = 'GET', headers = {}, body } = {}) {
   let json = null;
   try { json = JSON.parse(text); } catch {}
   return { status: res.status, json, text, headers: res.headers };
+}
+
+function requestHost(pathname, host, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: '127.0.0.1', port, path: pathname, method, headers: { host } }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location || '' }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 async function waitForHealth() {
@@ -156,6 +168,31 @@ test('health, tool database, and self-model start in sync', async () => {
   assert.ok(self.json.capabilities.includes('tool-db'));
   assert.ok(self.json.capabilities.includes('journal'));
   assert.ok(!JSON.stringify(self.json).includes(TMP), 'self snapshot leaked a local path');
+});
+
+test('page visits on www and the legacy Render host redirect to the public URL', async () => {
+  const legacyRoot = await requestHost('/', 'jarvis-o2lv.onrender.com');
+  assert.equal(legacyRoot.status, 301);
+  assert.equal(legacyRoot.location, 'https://stark-industries.com/');
+
+  const wwwPage = await requestHost('/install/?x=1', 'www.stark-industries.com');
+  assert.equal(wwwPage.status, 301);
+  assert.equal(wwwPage.location, 'https://stark-industries.com/install/?x=1');
+
+  const apex = await requestHost('/', 'stark-industries.com');
+  assert.equal(apex.status, 200);
+
+  const api = await requestHost('/api/health', 'jarvis-o2lv.onrender.com');
+  assert.equal(api.status, 200);
+  assert.equal(api.location, '');
+
+  const asset = await requestHost('/icon-512.png', 'www.stark-industries.com');
+  assert.equal(asset.status, 200);
+  assert.equal(asset.location, '');
+
+  const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.stark-industries.com');
+  assert.equal(wellKnown.status, 200);
+  assert.equal(wellKnown.location, '');
 });
 
 test('disabling a tool updates health, tools, and the self-model', async () => {

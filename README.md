@@ -5,7 +5,7 @@ J.A.R.V.I.S — Just A Rather Very Intelligent System. A calm, precise AI consol
 ## What is here
 
 - `public/` — the AJAX console UI (orb, chat, panels, F1 page), rebranded for JARVIS.
-- `server/` — a small Node 22 server with no npm dependencies.
+- `server/` — a small Node 22 server. Its only npm dependency is the prebuilt Windows PC control library; the hosted server does not use it.
 - `Dockerfile` — runs the app on Render.
 
 Everything from the old Python Jarvis app is gone. The UI is the only thing kept from AJAX. The new local QLoRA training loop lives in `training/` and runs only on your computer.
@@ -18,11 +18,13 @@ npm start
 
 Open `http://127.0.0.1:10000` (or set `PORT`).
 
-Run the server checks (tool database, health, self-model, and chat prompt with a fake model):
+Run the server checks (tool database, health, self-model, chat prompt with a fake model, and local PC control):
 
 ```bash
 npm test
 ```
+
+On Windows, set `JARVIS_PC_LIVE=1` to also test the clipboard round-trip and a temporary Calculator window restore and close.
 
 ## The AI
 
@@ -96,6 +98,63 @@ This is state awareness, not human consciousness or sentience. The prompt tells 
 
 **Storage note:** `data/jarvis-tools.sqlite` holds stats and tool switches. On Render's free service the disk is temporary, so it resets on restart along with the journal. Set `JARVIS_TOOL_DB_PATH` to a persistent disk path if you need to keep it.
 
+### PC control API (local Windows only)
+
+JARVIS can control its own Windows PC through a local, token-protected API. The existing **PC Control** panel and chat commands work with it when the console runs on that PC. Native input and screen work uses the prebuilt [`@nut-tree-fork/nut-js`](https://www.npmjs.com/package/@nut-tree-fork/nut-js) library (mouse, keyboard, screenshots, window focus, list, move and resize). Windows built-ins handle the clipboard, apps, window and app closing, shell commands and power actions. No compiler is needed; the library ships prebuilt binaries.
+
+Setup on the Windows PC:
+
+1. Run `npm install` once, then `npm start`.
+2. Open `http://127.0.0.1:10000` (or your `PORT`) in Brave.
+3. Open **PC Control**, click **Connect**, and paste the local link `http://127.0.0.1:10000/api` and the token. The token is `JARVIS_PC_TOKEN` if you set it (minimum 16 characters). If it is unset, JARVIS creates a random token on first use in `data/jarvis-pc-token.txt`.
+4. Press **Connect**. After that the panel tabs and chat commands (`pc status`, `type ...`, `browser go to ...`) use the PC.
+
+Use the same host name in the page and the link (`127.0.0.1` with `127.0.0.1`) so the browser treats the call as same-origin. Set `JARVIS_PC_CONTROL=off` to disable PC control.
+
+Security rules:
+
+- Only Windows supports PC control. On Linux, Render, or when the prebuilt library is not installed, the API reports unavailable and does nothing.
+- Requests must arrive on the loopback interface (`127.0.0.1` or `::1`) with a loopback `Host` header. Proxy headers (`X-Forwarded-For`, `Forwarded`, `Via`, Cloudflare headers) are rejected, so a reverse proxy cannot expose it.
+- Every action needs the token (`X-Arck-Token` for the existing panel, or `X-Jarvis-Token` / `Authorization: Bearer` for scripts). `/api/pc/pair` only answers a local loopback request and is never available through a proxy.
+- Cross-origin browser requests are rejected. Remote tunnels are disabled (`POST /api/pc/tunnel` returns 403). The hosted Render console has no PC control.
+
+Custom API quick reference (`http://127.0.0.1:10000/api/pc`):
+
+All actions are `POST /api/pc` with JSON `{ "action": "...", ... }` and the token header. `GET /api/pc` returns status. `GET /api/pc/pair` returns the local link and token to the PC itself only.
+
+| Action | Body fields | What it does |
+| --- | --- | --- |
+| `status` | — | Active window, window count, screen size, host name, actions |
+| `window` | `windowAction`: `list`, `focus`, `minimize`, `maximize`, `restore`, `close`, `move`, `resize`; `title` or `hwnd`; `x`, `y`, `width`, `height` for move/resize | List or control windows. `close` fails with 409 if a save or confirmation dialog blocks the close |
+| `apps` | — | Start Menu apps (`name`, `appId`) |
+| `app` | `name` (e.g. `brave`, `notepad`, `terminal`, `vscode`), optional `args` | Open an app |
+| `close` | `name` (process or window title), optional `force: true` | Close all matching app windows gracefully and check that they closed. If a save or confirmation dialog blocks it, the call returns an error; `force: true` kills the app's processes, but never shared Windows host processes |
+| `type` | `text`, optional `submit: true` | Type into the focused window |
+| `keys` | `keys` (e.g. `ctrl+l`, `alt+tab`, `ctrl+c,ctrl+v`, `win+up`) | Press keys or hotkeys |
+| `mouse` | `mouseAction`: `position`, `move`, `click`, `left_click`, `right_click`, `middle_click`, `double_click`, `down`, `up`, `scroll`, `drag`; `x`, `y`, optional `button`, `direction`, `amount`, `x2`, `y2` | Mouse control |
+| `browser` | `browserAction`: `navigate` (with `target`), `new_tab`, `close_tab`, `reopen_tab`, `reload`, `hard_reload`, `back`, `forward`, `find`, `new_window`, `incognito`, `downloads`, `history`, `zoom_in`, `zoom_out`, `zoom_reset`, `scroll_down`, `scroll_up`, `fullscreen`; optional `browser`: `default`, `brave`, `chrome`, `edge`, `firefox` | Control the open browser window; opens Brave first if no browser window is open |
+| `url` | `url`, optional `browser` | Open a link in the default browser or a named browser |
+| `research` | `researchAction`: `open` (`url`), `search` (`query`), `read`, `close` | Read pages or search the web in the research tab |
+| `clipboard` | `clipboardAction`: `get`, `set` (`text`), `clear` | Read or write clipboard text |
+| `screenshot` | optional `format`: `png` (default) or `jpeg` | Screenshot of the main display; `GET /api/pc/screenshot?format=png` returns image bytes, add `?json=1` or use the action for base64 JSON |
+| `run` | `command`, optional `cwd`, `timeoutMs` | Run a shell command in PowerShell and return stdout/stderr/exit code |
+| `terminal` | optional `command`, `cwd` | Open Windows Terminal (or PowerShell) with a command |
+| `power` | `powerAction`: `lock`, `sleep`, `hibernate`, `restart`, `shutdown`, `signout`; `confirm: true` is required for restart, shutdown and signout | Power actions |
+
+```bash
+TOKEN=$(cat data/jarvis-pc-token.txt)
+curl http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN"
+curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"action":"window","windowAction":"list"}'
+curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"action":"browser","browserAction":"navigate","target":"https://example.com"}'
+curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"action":"mouse","mouseAction":"click","x":400,"y":300}'
+curl -o shot.png http://127.0.0.1:10000/api/pc/screenshot -H "Authorization: Bearer $TOKEN"
+```
+
+The API controls this PC only. The hosted Render URL cannot reach your computer.
+
 ### Journal (step one of the learning loop)
 
 Every chat turn and every live tool run can be saved to a local SQLite journal for later scoring and QLoRA training. The default file is `data/jarvis-journal.sqlite`. Node 22 includes SQLite (`node:sqlite`), so there is no npm package to install.
@@ -162,6 +221,7 @@ Optional environment variables:
 | Name | Use |
 | --- | --- |
 | `JARVIS_UPSTREAM` | Base URL of the hosted JARVIS core (default above) |
+| `JARVIS_PUBLIC_URL` | Public site URL used for canonical page redirects and user-agent contact text (default `https://stark-industries.com`) |
 | `JARVIS_PROVIDER=groq` + `GROQ_API_KEY` + `JARVIS_MODEL` | Use Groq directly |
 | `JARVIS_PROVIDER=gemini` + `GEMINI_API_KEY` + `JARVIS_MODEL` | Use Gemini directly |
 | `JARVIS_PROVIDER=openrouter` + `OPENROUTER_API_KEY` + `JARVIS_MODEL` | Use OpenRouter directly |
@@ -174,9 +234,13 @@ Optional environment variables:
 | `JARVIS_TOOL_DB=off` | Disable the tool handling database (static catalog still works) |
 | `JARVIS_TOOL_DB_PATH` | Full path to the tool database file (default `data/jarvis-tools.sqlite`) |
 | `JARVIS_TRAINING_DIR` | Folder with local training files for the self-model (default `./training`) |
+| `JARVIS_PC_CONTROL=off` | Disable the local Windows PC control API (default on where supported) |
+| `JARVIS_PC_TOKEN` | Token for the local PC control API (default: generated in `data/jarvis-pc-token.txt`) |
 
 Never commit real keys. If a provider call fails, JARVIS falls back to the hosted core.
 
 ## Deploy
 
-Render service: `jarvis` → `https://jarvis-o2lv.onrender.com`. Push to `main`; Render deploys the Dockerfile automatically.
+Render service: `jarvis` → public URL `https://stark-industries.com` (Render subdomain `https://jarvis-o2lv.onrender.com`). Push to `main`; Render deploys the Dockerfile automatically.
+
+Custom domains `stark-industries.com` and `www.stark-industries.com` are declared in `render.yaml`. At your DNS provider, point the apex domain `stark-industries.com` to Render with an `ALIAS`/`ANAME`/flattened `CNAME` to `jarvis-o2lv.onrender.com` (or an `A` record to `216.24.57.1`), and point `www` with a `CNAME` to `jarvis-o2lv.onrender.com`. Remove old `A`/`AAAA` records for these hosts. Render issues the HTTPS certificate after DNS verifies. The server redirects page visits on `www.stark-industries.com` and on the legacy `jarvis-o2lv.onrender.com` host to `https://stark-industries.com`.

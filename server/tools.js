@@ -1,47 +1,18 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { PUBLIC_URL } from './config.js';
 import { isKnownTool } from './tool-catalog.js';
 import { isToolEnabled, recordToolCall } from './tool-db.js';
+import { tidy, excerpt, wikiSearch, newsSearch, readLimitedText, htmlToText } from './research-utils.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
-const WIKI_UA = 'JarvisAI/1.1 (https://jarvis-o2lv.onrender.com; contact: admin@jarvis.local)';
+const WIKI_UA = `JarvisAI/1.1 (${PUBLIC_URL}; contact: admin@jarvis.local)`;
 
 class ToolError extends Error {
   constructor(message) {
     super(message);
     this.name = 'ToolError';
   }
-}
-
-const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-
-function decodeEntities(input) {
-  return String(input ?? '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&mdash;/gi, '\u2014')
-    .replace(/&ndash;/gi, '\u2013')
-    .replace(/&hellip;/gi, '\u2026')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
-}
-
-function stripTags(input) {
-  return tidy(decodeEntities(String(input ?? '').replace(/<[^>]+>/g, ' ')));
-}
-
-function excerpt(input, max) {
-  const s = tidy(input);
-  if (s.length <= max) return s;
-  const cut = s.slice(0, max);
-  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
-  if (end > max * 0.55) return cut.slice(0, end + 1);
-  return `${cut.replace(/\s+\S*$/, '')}\u2026`;
 }
 
 function cleanArg(input) {
@@ -71,65 +42,6 @@ async function fetchText(url, { timeoutMs = 10000, ua = UA, headers = {} } = {})
     throw new ToolError('The live source did not answer, sir. Try again in a moment.');
   }
   return await res.text();
-}
-
-function rssItems(xml, max = 6) {
-  const out = [];
-  for (const match of String(xml || '').matchAll(/<item>([\s\S]*?)<\/item>/g)) {
-    const block = match[1];
-    const tag = (name) => {
-      const found = new RegExp(`<${name}[^>]*>(.*?)</${name}>`, 's').exec(block);
-      return found ? decodeEntities(found[1]) : '';
-    };
-    const title = stripTags(tag('title')).slice(0, 180);
-    const url = stripTags(tag('link')).slice(0, 500);
-    if (!title || !/^https?:\/\//i.test(url)) continue;
-    let source = stripTags(tag('source')).slice(0, 60);
-    if (!source) {
-      try { source = new URL(url).hostname.replace(/^www\./, ''); } catch { source = ''; }
-    }
-    const snippet = stripTags(tag('description')).slice(0, 280);
-    const date = tidy(tag('pubDate')).slice(0, 40);
-    out.push({ title, url, source, snippet, date });
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
-async function googleNews(query, max = 6) {
-  const xml = await fetchText(`https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-GB&gl=GB&ceid=GB:en`, { timeoutMs: 10000 });
-  return rssItems(xml, max);
-}
-
-async function newsSearch(query, max = 6) {
-  try {
-    const items = await googleNews(query, max);
-    if (items.length) return items;
-  } catch {}
-  try {
-    const xml = await fetchText(`https://www.bing.com/search?format=rss&q=${encodeURIComponent(`${query} news`)}`, { timeoutMs: 9000 });
-    return rssItems(xml, max);
-  } catch {
-    return [];
-  }
-}
-
-async function wikiSearch(query, max = 3) {
-  try {
-    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${max + 2}&prop=extracts|info&inprop=url&exintro=1&explaintext=1&format=json&origin=*`;
-    const res = await fetch(url, { headers: { 'user-agent': WIKI_UA, accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
-    return pages
-      .map((p) => ({ index: Number(p.index) || 0, title: stripTags(p.title), url: String(p.fullurl || ''), extract: stripTags(p.extract) }))
-      .filter((p) => p.title && /^https?:\/\//i.test(p.url) && p.extract.length > 40 && !/ may refer to:?\s*$/i.test(p.extract))
-      .sort((a, b) => a.index - b.index)
-      .slice(0, max)
-      .map((p) => ({ title: p.title, url: p.url, snippet: excerpt(p.extract, 520), source: 'Wikipedia' }));
-  } catch {
-    return [];
-  }
 }
 
 async function geocode(city) {
@@ -395,62 +307,6 @@ async function assertPublicHost(url) {
   if (addrs.some((a) => ipIsPrivate(a.address))) throw new ToolError('I cannot open local network links, sir.');
 }
 
-async function readLimitedText(res, limit) {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      const buf = Buffer.from(value);
-      chunks.push(buf);
-      size += buf.length;
-      if (size >= limit) {
-        try { await reader.cancel(); } catch {}
-        break;
-      }
-    }
-  } finally {
-    try { reader.releaseLock?.(); } catch {}
-  }
-  return Buffer.concat(chunks).subarray(0, limit).toString('utf8');
-}
-
-function htmlToText(html) {
-  const raw = String(html || '');
-  const titleM = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(raw);
-  const title = titleM ? stripTags(titleM[1]).slice(0, 200) : '';
-  let desc = '';
-  for (const m of raw.matchAll(/<meta\b[^>]*>/gi)) {
-    const tag = m[0];
-    if (!/(?:name|property)\s*=\s*["'](?:description|og:description|twitter:description)["']/i.test(tag)) continue;
-    const c = /content\s*=\s*["']([^"']*)["']/i.exec(tag);
-    if (c) {
-      desc = stripTags(c[1]).slice(0, 300);
-      if (desc) break;
-    }
-  }
-  let body = raw
-    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<head\b[\s\S]*?<\/head>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ');
-  body = body
-    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/main|\/blockquote|\/pre)[^>]*>/gi, '\n')
-    .replace(/<li\b[^>]*>/gi, '\n- ')
-    .replace(/<[^>]+>/g, ' ');
-  body = decodeEntities(body)
-    .replace(/[ \t\f\v]+/g, ' ')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return { title, desc, text: body };
-}
-
 async function readPageTool(urlInput) {
   const raw = tidy(urlInput).slice(0, 500);
   if (!raw) throw new ToolError('Give me a link to read, sir.');
@@ -519,7 +375,10 @@ async function readPageTool(urlInput) {
 async function searchWeb(query) {
   const q = tidy(query).slice(0, 200);
   if (!q) throw new ToolError('Tell me what to search for, sir.');
-  const [wiki, news] = await Promise.all([wikiSearch(q, 3), newsSearch(q, 4).catch(() => [])]);
+  const [wiki, news] = await Promise.all([
+    wikiSearch(q, 3, { userAgent: WIKI_UA, snippetMax: 520, sourceName: 'Wikipedia', filterDisambiguation: true }),
+    newsSearch(q, 4, { userAgent: UA, bingFallback: true, sourceFallback: true, snippetMax: 280, withDate: true }),
+  ]);
   const results = [
     ...wiki,
     ...news.map((n) => ({
@@ -541,7 +400,7 @@ async function searchWeb(query) {
 
 async function newsTool(topic) {
   const q = tidy(topic).slice(0, 120) || 'world';
-  const items = await newsSearch(q, 6);
+  const items = await newsSearch(q, 6, { userAgent: UA, bingFallback: true, sourceFallback: true, snippetMax: 280, withDate: true });
   if (!items.length) throw new ToolError('The news wires did not answer, sir. Try again in a moment.');
   return {
     notice: `Reading the latest news on ${q}`,

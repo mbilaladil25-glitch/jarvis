@@ -7,6 +7,7 @@ export const PORT = Number(process.env.PORT) || 10000;
 export const DEPLOY_REGION = String(process.env.RENDER_REGION || '').trim();
 export const REGION = DEPLOY_REGION || 'oregon';
 export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');
+export const PUBLIC_URL = (process.env.JARVIS_PUBLIC_URL || 'https://stark-industries.com').replace(/\/+$/, '');
 export const UPSTREAM_PROVIDER = process.env.JARVIS_UPSTREAM_PROVIDER || 'helix';
 export const UPSTREAM_MODEL = process.env.JARVIS_UPSTREAM_MODEL || 'cohere/command-a';
 export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, '');
@@ -14,7 +15,7 @@ export const MODEL_KEY = process.env.JARVIS_MODEL_KEY || '';
 export const MODEL_NAME = process.env.JARVIS_MODEL || '';
 export const JARVIS_PROVIDER = (process.env.JARVIS_PROVIDER || '').toLowerCase();
 export const CAPABILITIES = Object.freeze([
-  'chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal', 'tool-db', 'self-model',
+  'chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal', 'tool-db', 'self-model', 'pc-control',
 ]);
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,3 +29,5 @@ export const JOURNAL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_
 export const JOURNAL_TOKEN = process.env.JARVIS_JOURNAL_TOKEN || '';
 export const TOOL_DB_PATH = process.env.JARVIS_TOOL_DB_PATH ? path.resolve(process.env.JARVIS_TOOL_DB_PATH) : path.join(DATA_DIR, 'jarvis-tools.sqlite');
 export const TOOL_DB_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_TOOL_DB || 'on');
+export const PC_CONTROL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_PC_CONTROL || 'on');
+export const PC_CONTROL_TOKEN = String(process.env.JARVIS_PC_TOKEN || '').trim();

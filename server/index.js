@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, VERSION } from './config.js';
+import { PORT, VERSION, PUBLIC_URL } from './config.js';
 import { handleApi } from './api.js';
 import { closeJournal } from './journal.js';
 import { closeToolDb } from './tool-db.js';
@@ -33,6 +33,19 @@ const MIME = {
 };
 
 const HASHED_ASSET = /-[A-Za-z0-9_-]{8,9}\.(?:js|css|woff2?)$/;
+
+const PUBLIC_HOST = (() => {
+  try {
+    const url = new URL(PUBLIC_URL);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.hostname.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+})();
+
+// Page requests on the legacy Render host and on www go to the canonical public URL.
+const REDIRECT_HOSTS = new Set(['jarvis-o2lv.onrender.com']);
+if (PUBLIC_HOST && !PUBLIC_HOST.startsWith('www.')) REDIRECT_HOSTS.add(`www.${PUBLIC_HOST}`);
 
 function cacheControl(rel) {
   if (rel === 'sw.js' || rel === 'build.json' || rel === 'version.json' || rel === 'index.html' || rel === 'helix.html') {
@@ -76,9 +89,13 @@ function sendFile(req, res, filePath, rel) {
 
 const server = http.createServer(async (req, res) => {
   let pathname;
+  let rawPath = '/';
+  let search = '';
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     pathname = decodeURIComponent(url.pathname);
+    rawPath = url.pathname || '/';
+    search = url.search || '';
   } catch {
     res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('Bad request');
@@ -103,6 +120,18 @@ const server = http.createServer(async (req, res) => {
         res.end();
       }
     }
+    return;
+  }
+
+  const host = String(req.headers.host || '').trim().toLowerCase().replace(/:\d+$/, '');
+  const isPage = rawPath === '/' || rawPath.endsWith('.html') || !path.extname(rawPath);
+  if (
+    PUBLIC_HOST && REDIRECT_HOSTS.has(host) && isPage
+    && !pathname.startsWith('/api') && !pathname.startsWith('/.well-known/')
+    && (req.method === 'GET' || req.method === 'HEAD')
+  ) {
+    res.writeHead(301, { location: `${PUBLIC_URL}${rawPath}${search}`, 'cache-control': 'no-store' });
+    res.end();
     return;
   }
 

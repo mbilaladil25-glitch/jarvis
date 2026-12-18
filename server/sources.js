@@ -1,5 +1,7 @@
+import { PUBLIC_URL } from './config.js';
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
-const WIKI_UA = 'JarvisAI/1.0 (https://jarvis-o2lv.onrender.com; contact: admin@jarvis.local)';
+const WIKI_UA = `JarvisAI/1.0 (${PUBLIC_URL}; contact: admin@jarvis.local)`;
 
 export const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 

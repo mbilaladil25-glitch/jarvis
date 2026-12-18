@@ -9,6 +9,7 @@ import { handleReport } from './report.js';
 import { providerChain } from './upstream.js';
 import { toolOverview, listToolCalls, setToolEnabled } from './tool-db.js';
 import { getSelfSnapshot } from './self.js';
+import { handlePc, pcControlInfo } from './pc-control.js';
 import {
   journalEnabled, journalStats, listJournal, exportJournal, rateJournal, canManageJournal,
 } from './journal.js';
@@ -50,6 +51,8 @@ function crossOriginRequest(req) {
 
 function healthBody() {
   const toolState = toolOverview();
+  const pc = pcControlInfo();
+  const capabilities = [...CAPABILITIES].filter((name) => name !== 'pc-control' || pc.available);
   return {
     ok: true,
     ai: true,
@@ -69,7 +72,8 @@ function healthBody() {
     tools: toolState.enabledNames,
     journal: journalEnabled(),
     toolDb: toolState.database === 'ready',
-    capabilities: [...CAPABILITIES],
+    pcControl: pc.available,
+    capabilities,
   };
 }
 
@@ -317,6 +321,11 @@ export async function handleApi(req, res, pathname) {
   if (route === 'tts/studio' || route.startsWith('tts/studio/')) {
     if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, 'GET, POST');
     sendJson(res, 200, { ok: false, available: false, browser: true, error: '' });
+    return;
+  }
+
+  if (route === 'pc' || route.startsWith('pc/')) {
+    await handlePc(req, res, route, method);
     return;
   }
 

@@ -5,6 +5,7 @@ import { providerChain } from './upstream.js';
 import { journalStats } from './journal.js';
 import { toolOverview } from './tool-db.js';
 import { getToolDefinition } from './tool-catalog.js';
+import { pcControlInfo, PC_ACTIONS } from './pc-control.js';
 
 // The self-model is JARVIS's live picture of its own state: identity, runtime,
 // capabilities, tool registry health, journal, memory count and learning state.
@@ -72,12 +73,14 @@ export function getSelfSnapshot({ memoryCount = null } = {}) {
 
   let routes = 0;
   try { routes = providerChain().length; } catch {}
+  const pc = pcControlInfo();
   const adapter = readActiveAdapter();
   const facts = Number.isFinite(memoryCount) ? Math.max(0, Math.min(999, Math.trunc(memoryCount))) : null;
   // Stateful capabilities count only while that system is actually available.
   const capabilities = CAPABILITIES.filter((name) => {
     if (name === 'journal') return Boolean(journal.enabled);
     if (name === 'tool-db') return tools.database === 'ready';
+    if (name === 'pc-control') return Boolean(pc.available);
     return true;
   });
 
@@ -116,6 +119,12 @@ export function getSelfSnapshot({ memoryCount = null } = {}) {
       failed: tools.failedCalls,
       lastUsedAt: tools.lastUsedAt || null,
       topTools: tools.topTools || [],
+    },
+    pcControl: {
+      available: Boolean(pc.available),
+      localOnly: true,
+      engine: pc.available ? 'nut-js' : null,
+      actions: pc.available ? [...PC_ACTIONS] : [],
     },
     journal: {
       enabled: Boolean(journal.enabled),
@@ -228,6 +237,14 @@ export function buildSelfPrompt(snapshot) {
   if (typeof memory.factsProvided === 'number') {
     if (memory.factsProvided > 0) lines.push(`Memory: ${memory.factsProvided} host-saved fact(s) are included separately in this prompt.`);
     else lines.push('Memory: no host-saved facts are included for this turn.');
+  }
+
+  const pc = snapshot.pcControl || {};
+  if (pc.available) {
+    const names = Array.isArray(pc.actions) ? pc.actions.join(', ') : '';
+    lines.push(`PC control: online on this Windows PC through the local token-protected API${names ? ` (${names})` : ''}.`);
+  } else {
+    lines.push('PC control: not available on this server.');
   }
 
   lines.push('Boundaries: your self-knowledge comes only from this live state and the listed tools; say plainly when you do not know. You are a program, not a person.');

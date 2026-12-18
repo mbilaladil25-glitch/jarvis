@@ -6,6 +6,11 @@ services:
     dockerContext: .
     healthCheckPath: /api/health
     autoDeployTrigger: commit
+    domains:
+      - stark-industries.com
+      - www.stark-industries.com
     envVars:
       - key: JARVIS_UPSTREAM
         value: https://helix-console.pages.dev/api
+      - key: JARVIS_PUBLIC_URL
+        value: https://stark-industries.com
