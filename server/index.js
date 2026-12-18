@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { PORT, VERSION } from './config.js';
 import { handleApi } from './api.js';
 import { closeJournal } from './journal.js';
+import { closeToolDb } from './tool-db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -143,6 +144,7 @@ server.listen(PORT, '0.0.0.0', () => {
 
 function shutdown() {
   closeJournal();
+  closeToolDb();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 5000).unref();
 }

@@ -6,3 +6,10 @@ data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.jsonl
+__pycache__/
+*.pyc
+.venv/
+training/.venv/
+training/runs/
+training/adapters/

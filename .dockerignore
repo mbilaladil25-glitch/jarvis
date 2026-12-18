@@ -6,3 +6,8 @@ data
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.jsonl
+__pycache__
+*.pyc
+training
+tests

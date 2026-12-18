@@ -6,7 +6,8 @@
   "description": "JARVIS - a calm, precise AI console built on the AJAX console UI.",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "node --watch server/index.js"
+    "dev": "node --watch server/index.js",
+    "test": "node --test tests/tool-db.test.mjs"
   },
   "engines": {
     "node": ">=22"

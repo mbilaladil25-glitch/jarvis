@@ -1,10 +1,10 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { isKnownTool } from './tool-catalog.js';
+import { isToolEnabled, recordToolCall } from './tool-db.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const WIKI_UA = 'JarvisAI/1.1 (https://jarvis-o2lv.onrender.com; contact: admin@jarvis.local)';
-
-export const TOOL_NAMES = ['weather', 'news', 'search', 'read_url', 'calc', 'time'];
 
 class ToolError extends Error {
   constructor(message) {
@@ -622,6 +622,7 @@ export function detectToolIntent(raw) {
 
 export function toolNotice(intent) {
   if (!intent) return '';
+  if (!isKnownTool(intent.name) || !isToolEnabled(intent.name)) return '';
   if (intent.name === 'weather') return intent.args?.city ? `Checking live weather for ${intent.args.city}` : '';
   if (intent.name === 'news') return `Reading the latest news on ${intent.args?.topic || 'world'}`;
   if (intent.name === 'search') return 'Searching live sources';
@@ -634,32 +635,56 @@ export function toolNotice(intent) {
 }
 
 export async function runTool(intent) {
-  try {
-    if (!intent) return { ok: false, error: 'No tool selected.' };
-    if (intent.name === 'weather') {
-      if (!intent.args?.city) return { ok: false, error: 'Tell me the city, sir, and I will check the weather.' };
-      return { ok: true, ...(await weatherTool(intent.args.city)) };
+  if (!intent) return { ok: false, error: 'No tool selected.' };
+  const startedAt = Date.now();
+  const toolName = typeof intent.name === 'string' ? intent.name.slice(0, 40) : '';
+  let result;
+
+  if (!isKnownTool(toolName)) {
+    result = { ok: false, error: 'I do not have that tool, sir.' };
+  } else if (!isToolEnabled(toolName)) {
+    result = { ok: false, error: 'That tool is switched off in my tool registry, sir.' };
+  } else {
+    try {
+      if (toolName === 'weather') {
+        if (!intent.args?.city) result = { ok: false, error: 'Tell me the city, sir, and I will check the weather.' };
+        else result = { ok: true, ...(await weatherTool(intent.args.city)) };
+      } else if (toolName === 'news') {
+        result = { ok: true, ...(await newsTool(intent.args?.topic)) };
+      } else if (toolName === 'search') {
+        if (!intent.args?.query) result = { ok: false, error: 'Tell me what to search for, sir.' };
+        else result = { ok: true, ...(await searchWeb(intent.args.query)) };
+      } else if (toolName === 'read_url') {
+        if (!intent.args?.url) result = { ok: false, error: 'Give me a link to read, sir.' };
+        else result = { ok: true, ...(await readPageTool(intent.args.url)) };
+      } else if (toolName === 'calc') {
+        result = { ok: true, ...calcExpression(intent.args?.expression) };
+      } else if (toolName === 'time') {
+        if (!intent.args?.place) result = { ok: false, error: 'Tell me the city or timezone, sir.' };
+        else result = { ok: true, ...(await timeTool(intent.args.place)) };
+      } else {
+        result = { ok: false, error: 'I do not have that tool, sir.' };
+      }
+    } catch (err) {
+      if (err instanceof ToolError) {
+        result = { ok: false, error: err.message };
+      } else {
+        console.warn(`[jarvis] tool ${toolName || '?'} failed: ${err?.message || err}`);
+        result = { ok: false, error: 'That live lookup did not answer, sir. Try again in a moment.' };
+      }
     }
-    if (intent.name === 'news') return { ok: true, ...(await newsTool(intent.args?.topic)) };
-    if (intent.name === 'search') {
-      if (!intent.args?.query) return { ok: false, error: 'Tell me what to search for, sir.' };
-      return { ok: true, ...(await searchWeb(intent.args.query)) };
-    }
-    if (intent.name === 'read_url') {
-      if (!intent.args?.url) return { ok: false, error: 'Give me a link to read, sir.' };
-      return { ok: true, ...(await readPageTool(intent.args.url)) };
-    }
-    if (intent.name === 'calc') return { ok: true, ...calcExpression(intent.args?.expression) };
-    if (intent.name === 'time') {
-      if (!intent.args?.place) return { ok: false, error: 'Tell me the city or timezone, sir.' };
-      return { ok: true, ...(await timeTool(intent.args.place)) };
-    }
-    return { ok: false, error: 'I do not have that tool, sir.' };
-  } catch (err) {
-    if (err instanceof ToolError) return { ok: false, error: err.message };
-    console.warn(`[jarvis] tool ${intent?.name || '?'} failed: ${err?.message || err}`);
-    return { ok: false, error: 'That live lookup did not answer, sir. Try again in a moment.' };
   }
+
+  recordToolCall({
+    tool: toolName || 'unknown',
+    args: intent.args ?? {},
+    ok: Boolean(result?.ok),
+    error: result?.ok ? '' : result?.error || '',
+    resultText: result?.ok ? (result?.text || result?.reply || '') : '',
+    notice: result?.notice || '',
+    durationMs: Date.now() - startedAt,
+  });
+  return result;
 }
 
 export function formatToolContext(intent, result) {

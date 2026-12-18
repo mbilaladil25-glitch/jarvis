@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION, SERVICE_NAME, REGION } from './config.js';
+import { VERSION, SERVICE_NAME, REGION, CAPABILITIES } from './config.js';
 import { readJson, sendJson } from './http.js';
 import { handleChat } from './chat.js';
 import { handleImage } from './image.js';
 import { handleReport } from './report.js';
 import { providerChain } from './upstream.js';
-import { TOOL_NAMES } from './tools.js';
+import { toolOverview, listToolCalls, setToolEnabled } from './tool-db.js';
+import { getSelfSnapshot } from './self.js';
 import {
   journalEnabled, journalStats, listJournal, exportJournal, rateJournal, canManageJournal,
 } from './journal.js';
@@ -35,7 +36,20 @@ function methodNotAllowed(res, allow) {
   res.end(JSON.stringify({ ok: false, error: 'Method not allowed.' }));
 }
 
+// Rejects browser requests sent from another site. Non-browser clients send no Origin.
+function crossOriginRequest(req) {
+  const origin = typeof req?.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+  if (!origin) return false;
+  try {
+    const host = String(req?.headers?.host || '').trim();
+    return !host || new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
 function healthBody() {
+  const toolState = toolOverview();
   return {
     ok: true,
     ai: true,
@@ -52,9 +66,10 @@ function healthBody() {
     uptime: Math.round(process.uptime()),
     model: 'Jarvis',
     routes: providerChain().map((p) => p.name),
-    tools: TOOL_NAMES,
+    tools: toolState.enabledNames,
     journal: journalEnabled(),
-    capabilities: ['chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal'],
+    toolDb: toolState.database === 'ready',
+    capabilities: [...CAPABILITIES],
   };
 }
 
@@ -129,6 +144,60 @@ async function handleJournal(req, res, route, method) {
   }
 
   sendJson(res, 404, { ok: false, error: 'Journal route not found.' });
+}
+
+function toolsLocked(res) {
+  sendJson(res, 403, { ok: false, error: 'Tool database access is locked. Use a local connection or send the journal token as a Bearer token.' });
+}
+
+async function handleTools(req, res, route, method) {
+  const url = new URL(req.url || '/', 'http://localhost');
+
+  if (route === 'tools' || route === 'tools/stats') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    sendJson(res, 200, { ok: true, ...toolOverview() });
+    return;
+  }
+
+  if (route === 'tools/runs') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    if (!canManageJournal(req)) return toolsLocked(res);
+    const limit = clampInt(url.searchParams.get('limit'), 20, 1, 100);
+    const offset = clampInt(url.searchParams.get('offset'), 0, 0, 1_000_000);
+    const tool = String(url.searchParams.get('tool') || '').trim().slice(0, 40);
+    const data = listToolCalls({ limit, offset, tool });
+    sendJson(res, 200, { ok: true, enabled: data.enabled, database: data.database, total: data.total, limit, offset, entries: data.entries });
+    return;
+  }
+
+  if (route === 'tools/toggle') {
+    if (method !== 'POST') return methodNotAllowed(res, 'POST');
+    if (!canManageJournal(req)) return toolsLocked(res);
+    if (crossOriginRequest(req)) {
+      sendJson(res, 403, { ok: false, error: 'Cross-origin tool changes are not allowed.' });
+      return;
+    }
+    const body = await readJson(req, res, 8 * 1024);
+    if (!body || typeof body !== 'object') return;
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) {
+      sendJson(res, 400, { ok: false, error: 'Give a valid tool name.' });
+      return;
+    }
+    if (typeof body.enabled !== 'boolean') {
+      sendJson(res, 400, { ok: false, error: 'enabled must be true or false.' });
+      return;
+    }
+    const result = setToolEnabled(name, body.enabled);
+    if (!result.ok) {
+      sendJson(res, result.code || 400, { ok: false, error: result.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, name: result.name, enabled: result.enabled });
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: 'Tool route not found.' });
 }
 
 export async function handleApi(req, res, pathname) {
@@ -219,6 +288,17 @@ export async function handleApi(req, res, pathname) {
 
   if (route === 'journal' || route.startsWith('journal/')) {
     await handleJournal(req, res, route, method);
+    return;
+  }
+
+  if (route === 'self') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    sendJson(res, 200, getSelfSnapshot());
+    return;
+  }
+
+  if (route === 'tools' || route.startsWith('tools/')) {
+    await handleTools(req, res, route, method);
     return;
   }
 

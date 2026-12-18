@@ -1,9 +1,11 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const VERSION = '1.0.0';
 export const SERVICE_NAME = 'jarvis';
 export const PORT = Number(process.env.PORT) || 10000;
-export const REGION = process.env.RENDER_REGION || 'oregon';
+export const DEPLOY_REGION = String(process.env.RENDER_REGION || '').trim();
+export const REGION = DEPLOY_REGION || 'oregon';
 export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');
 export const UPSTREAM_PROVIDER = process.env.JARVIS_UPSTREAM_PROVIDER || 'helix';
 export const UPSTREAM_MODEL = process.env.JARVIS_UPSTREAM_MODEL || 'cohere/command-a';
@@ -11,7 +13,18 @@ export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, 
 export const MODEL_KEY = process.env.JARVIS_MODEL_KEY || '';
 export const MODEL_NAME = process.env.JARVIS_MODEL || '';
 export const JARVIS_PROVIDER = (process.env.JARVIS_PROVIDER || '').toLowerCase();
+export const CAPABILITIES = Object.freeze([
+  'chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal', 'tool-db', 'self-model',
+]);
+
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const TRAINING_DIR = process.env.JARVIS_TRAINING_DIR
+  ? path.resolve(process.env.JARVIS_TRAINING_DIR)
+  : path.join(PROJECT_ROOT, 'training');
+
 export const DATA_DIR = process.env.JARVIS_DATA_DIR ? path.resolve(process.env.JARVIS_DATA_DIR) : path.join(process.cwd(), 'data');
 export const JOURNAL_PATH = process.env.JARVIS_JOURNAL_PATH ? path.resolve(process.env.JARVIS_JOURNAL_PATH) : path.join(DATA_DIR, 'jarvis-journal.sqlite');
 export const JOURNAL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_JOURNAL || 'on');
 export const JOURNAL_TOKEN = process.env.JARVIS_JOURNAL_TOKEN || '';
+export const TOOL_DB_PATH = process.env.JARVIS_TOOL_DB_PATH ? path.resolve(process.env.JARVIS_TOOL_DB_PATH) : path.join(DATA_DIR, 'jarvis-tools.sqlite');
+export const TOOL_DB_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_TOOL_DB || 'on');

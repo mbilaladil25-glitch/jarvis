@@ -1,8 +1,9 @@
 import { readJson, sendJson } from './http.js';
-import { buildSystemPrompt, createStreamSanitizer, sanitizeReply } from './persona.js';
+import { buildSystemPrompt, countMemoryFacts, createStreamSanitizer, sanitizeReply } from './persona.js';
 import { completeChat, openStream } from './upstream.js';
 import { detectToolIntent, formatToolContext, runTool, toolNotice } from './tools.js';
 import { recordExchange } from './journal.js';
+import { buildSelfPrompt, getSelfSnapshot } from './self.js';
 
 function contentToText(content) {
   if (typeof content === 'string') return content;
@@ -96,7 +97,13 @@ export async function handleChat(req, res) {
     return;
   }
 
-  let system = buildSystemPrompt({ system: systemInput, memory: body.memory });
+  let selfPrompt = '';
+  try {
+    selfPrompt = buildSelfPrompt(getSelfSnapshot({ memoryCount: countMemoryFacts(body.memory) }));
+  } catch (err) {
+    console.warn(`[jarvis] self-model unavailable: ${err?.message || err}`);
+  }
+  let system = buildSystemPrompt({ system: systemInput, memory: body.memory, selfModel: selfPrompt });
   const intent = isPing ? null : detectToolIntent(lastUser);
   const startedAt = Date.now();
   const sessionId = getSessionId(req, body);
@@ -160,7 +167,7 @@ export async function handleChat(req, res) {
           return;
         }
         const ctx = formatToolContext(intent, toolResult);
-        if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx });
+        if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx, selfModel: selfPrompt });
       }
       const result = await completeChat({ messages, system, signal: ac.signal });
       if (res.writableEnded || res.destroyed) {
@@ -255,7 +262,7 @@ export async function handleChat(req, res) {
       return;
     }
     const ctx = formatToolContext(intent, toolResult);
-    if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx });
+    if (ctx) system = buildSystemPrompt({ system: systemInput, memory: body.memory, live: ctx, selfModel: selfPrompt });
   }
 
   if (ac.signal.aborted || res.destroyed) {
