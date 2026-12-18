@@ -1,5 +1,5 @@
 import { readJson, sendJson } from './http.js';
-import { buildSystemPrompt, countMemoryFacts, createStreamSanitizer, resolveHonorific, sanitizeReply } from './persona.js';
+import { buildSystemPrompt, countMemoryFacts, createStreamSanitizer, readModeContext, resolveHonorific, sanitizeReply } from './persona.js';
 import { completeChat, openStream } from './upstream.js';
 import { detectToolIntent, formatToolContext, runTool, toolNotice } from './tools.js';
 import { recordExchange } from './journal.js';
@@ -82,6 +82,8 @@ export async function handleChat(req, res) {
   if (!body || typeof body !== 'object') return;
   const { messages } = prepareMessages(body);
   const honorific = resolveHonorific(body.honorific);
+  // Operational modes are allowlisted server-side overlays. Client system prompts stay ignored.
+  const modes = readModeContext(body);
   const lastUser = lastUserText(messages);
   if (!messages.length || !lastUser) {
     sendJson(res, 400, { ok: false, error: 'Type a message for Jarvis.' });
@@ -100,7 +102,7 @@ export async function handleChat(req, res) {
   } catch (err) {
     console.warn(`[jarvis] self-model unavailable: ${err?.message || err}`);
   }
-  const buildSystem = (live) => buildSystemPrompt({ memory: body.memory, live, selfModel: selfPrompt, honorific });
+  const buildSystem = (live) => buildSystemPrompt({ memory: body.memory, live, selfModel: selfPrompt, honorific, modes });
   let system = buildSystem();
   const intent = isPing ? null : detectToolIntent(lastUser);
   const startedAt = Date.now();
