@@ -1,1 +1,593 @@
-import{r as e}from"./rolldown-runtime-7uEFuYyFw.js";import{n as t,t as n}from"./jsx-runtime-ktrHrOdh4.js";import{E as r,R as i,k as a}from"./helix-443250c5.js";var o=e(t()),s=n();function c({messages:e,notes:t,reminders:n,settings:c,setSettings:l,micReady:u,onRequestMic:d,onClose:f,onNavigate:p}){let[m,h]=(0,o.useState)(null),[g,_]=(0,o.useState)(null),[v,y]=(0,o.useState)(!1),[b,x]=(0,o.useState)(null),[S,C]=(0,o.useState)(!1),[w,T]=(0,o.useState)([]),E=(0,o.useCallback)(async()=>{try{if(!navigator.mediaDevices?.enumerateDevices)return;let e=await navigator.mediaDevices.enumerateDevices();T(e.filter(e=>e.kind===`audioinput`&&e.deviceId).filter(e=>e.deviceId!=="default"&&e.deviceId!==`communications`).map((e,t)=>({id:e.deviceId,label:e.label||`Microphone ${t+1}`})))}catch{T([])}},[]);(0,o.useEffect)(()=>{E();let e=navigator.mediaDevices;if(e?.addEventListener)return e.addEventListener(`devicechange`,E),()=>e.removeEventListener(`devicechange`,E)},[E,u]);let D=(0,o.useCallback)(async()=>{C(!0);try{let e=await fetch(`./api/health`,{cache:`no-store`});if(!e.ok)throw Error(`HTTP ${e.status}`);let t=await e.json();h(t)}catch{h(null)}finally{x(Date.now()),C(!1)}},[]),O=(0,o.useCallback)(async()=>{try{let e=await fetch(`./api/livekit/status`,{cache:`no-store`});_(e.ok?await e.json():null)}catch{_(null)}},[]);(0,o.useEffect)(()=>{D(),O();let e=window.setInterval(()=>{D(),O()},15e3);return()=>window.clearInterval(e)},[D,O]);let k=(0,o.useCallback)(async()=>{y(!0);try{let e=await fetch(`./api/livekit/restart`,{method:`POST`}),t=await e.json();if(!e.ok||!t.ok)throw Error(t.error||`HTTP ${e.status}`);i(`Restarting the voice room — the agent rejoins in a few seconds.`,`info`),window.setTimeout(()=>{O()},1e4)}catch(e){i(`Voice restart failed: ${e.message}`,`error`)}finally{y(!1)}},[O]),A=n.filter(e=>!e.done).length,j=n.filter(e=>e.done).length;e.filter(e=>e.role===`user`).length;let M=[[`Provider`,c.provider],[`Model`,c.provider===`brain`?`auto (best per prompt)`:c.model||`server default`],[`Server core`,m?m.service||m.provider||`workers-ai`:`unreachable`]];m?.local?(M.push([`Local model`,m.localModel?`${m.localModels||1} available`:`Ollama offline`]),M.push([`Ollama`,m.ollamaUrl||`—`])):M.push([`Workers AI`,m?m.ai?`bound`:`not bound`:`—`]),M.push([`Server key`,m?m.key?`configured`:m.local?`keyless (cloud core)`:`missing`:`—`]),m?.version&&M.push([`Version`,m.version]);let N=g?g.mode===`cloud`?`LiveKit Cloud`:g.ready?`LiveKit · ready`:g.server?g.agent?`LiveKit · warming`:`LiveKit · starting`:`not running`:`—`;M.push([`Voice room`,N]);let P=!!m&&m.local===!0&&m.localModel===!1,F=!!m&&m.ok===!1,I=m?F?`Degraded`:P?`Online · cloud`:`Online`:`Unreachable`,L=m?F?`Core reported a problem`:m.local&&!m.localModel?`Cloud core ready · local model offline`:`All systems nominal`:`Core did not answer`;return(0,s.jsx)(r,{title:`Dashboard`,onClose:f,maxW:`max-w-[960px]`,sharp:!0,children:(0,s.jsxs)(`div`,{className:`p-5 space-y-4`,children:[(0,s.jsxs)(`div`,{className:`grid gap-3 md:grid-cols-3`,children:[(0,s.jsx)(`div`,{className:`cut bg-border p-px`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-2 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Upcoming`]}),(0,s.jsx)(`div`,{className:`font-mono text-4xl font-semibold text-primary md:text-5xl`,children:A}),(0,s.jsxs)(`p`,{className:`mt-2 text-sm text-muted-foreground`,children:[j,` done · `,n.length-A-j,` pending`]})]})}),(0,s.jsx)(`div`,{className:`cut bg-border p-px`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-2 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Messages`]}),(0,s.jsx)(`div`,{className:`font-mono text-4xl font-semibold md:text-5xl`,children:e.length}),(0,s.jsxs)(`p`,{className:`mt-2 text-sm text-muted-foreground`,children:[`Last msg `,e.length?new Date(e[e.length-1].ts).toLocaleString():`—`]})]})}),(0,s.jsx)(`div`,{className:`cut bg-border p-px`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-2 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Status`]}),(0,s.jsxs)(`div`,{className:`flex items-center gap-3`,children:[(0,s.jsx)(`span`,{className:`h-3 w-3 shrink-0 rotate-45 ${F||!m?`bg-amber-400`:`bg-primary animate-pulse`}`}),(0,s.jsx)(`span`,{className:`min-w-0 text-lg font-semibold uppercase leading-tight tracking-[0.14em] sm:text-2xl sm:tracking-widest`,children:I}),(0,s.jsx)(`button`,{onClick:()=>{D()},disabled:S,"aria-label":`Refresh system status`,title:`Refresh now`,className:`ml-auto cut-sm border border-border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-primary disabled:opacity-40`,children:S?`...`:`Refresh`})]}),(0,s.jsx)(`p`,{className:`mt-2 text-sm text-muted-foreground`,children:L}),P&&(0,s.jsx)(`button`,{onClick:()=>window.open(`https://ollama.com/download`,`_blank`,`noopener,noreferrer`),className:`mt-2 cut-sm border border-border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-primary`,children:`Install Ollama`}),(0,s.jsx)(`p`,{className:`mt-1 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground`,children:b?`Checked ${new Date(b).toLocaleTimeString([],{hour:`2-digit`,minute:`2-digit`,second:`2-digit`})} · auto 15s`:`Checking...`})]})})]}),(0,s.jsxs)(`div`,{className:`grid gap-4 md:grid-cols-3`,children:[(0,s.jsx)(`div`,{className:`cut bg-border p-px md:col-span-2`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-4 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Core`]}),(0,s.jsx)(`dl`,{className:`divide-y divide-border`,children:M.map(([e,t])=>(0,s.jsxs)(`div`,{className:`flex justify-between py-2.5 text-sm`,children:[(0,s.jsx)(`dt`,{className:`text-muted-foreground`,children:e}),(0,s.jsx)(`dd`,{className:`font-mono`,children:t})]},e))}),g?.mode===`local`&&(0,s.jsx)(`div`,{className:`mt-2 flex justify-end`,children:(0,s.jsx)(`button`,{type:`button`,onClick:()=>{k()},disabled:v,title:`Restart the local LiveKit server and Whisper agent`,className:`cut-sm border border-border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-primary disabled:opacity-40`,children:v?`Restarting…`:`Restart voice`})}),(0,s.jsxs)(`div`,{className:`mt-4 space-y-1 border-t border-border pt-4`,children:[[{key:`voiceEnabled`,label:`Voice output`,hint:`Speaks replies out loud`},{key:`micEnabled`,label:`Mic input`,hint:`Hold Left Ctrl to talk`}].map(({key:e,label:t,hint:n})=>{let r=e===`micEnabled`,a=r&&!u,o=r?c.micEnabled&&u:c.voiceEnabled;return(0,s.jsxs)(`div`,{className:`flex items-center justify-between gap-3 py-1.5`,children:[(0,s.jsxs)(`div`,{className:`min-w-0`,children:[(0,s.jsx)(`div`,{className:`font-semibold uppercase tracking-wider text-sm`,children:t}),(0,s.jsx)(`div`,{className:`text-xs text-muted-foreground`,children:a?`Click Allow to grant microphone access`:n})]}),(0,s.jsx)(`button`,{type:`button`,"aria-pressed":o,title:a?`Allow microphone access`:o?`Mute ${t.toLowerCase()}`:`Unmute ${t.toLowerCase()}`,onClick:async()=>{if(a){let e=await d();e&&l(e=>({...e,micEnabled:!0})),i(e?`Microphone on`:`Microphone access was not granted.`,e?`info`:`error`);return}let e=r?!c.micEnabled:!c.voiceEnabled;l(t=>r?{...t,micEnabled:e}:{...t,voiceEnabled:e}),i(e?r?`Microphone on`:`Voice on`:r?`Microphone muted`:`Voice muted`,`info`)},className:`cut-sm shrink-0 px-4 py-1.5 font-mono text-xs uppercase ${o||a?`bg-primary text-primary-foreground`:`bg-secondary text-muted-foreground`}`,children:a?`Allow`:o?`On`:`Muted`})]},e)}),g?.mode===`local`&&(0,s.jsxs)(`div`,{className:`border-t border-border pt-3`,children:[(0,s.jsx)(`label`,{htmlFor:`helix-mic-device`,className:`font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground`,children:`Microphone device`}),(0,s.jsxs)(`select`,{id:`helix-mic-device`,value:c.micDeviceId||`default`,disabled:!u,onChange:e=>{let t=e.target.value,n=w.find(e=>e.id===t);l(e=>({...e,micDeviceId:t})),i(`Microphone: ${n?.label||`system default`}`,`info`)},className:`cut-sm mt-1 w-full border border-border bg-secondary px-3 py-2 text-sm`,children:[(0,s.jsx)(`option`,{value:`default`,children:`System default`}),c.micDeviceId&&c.micDeviceId!=="default"&&!w.some(e=>e.id===c.micDeviceId)?(0,s.jsx)(`option`,{value:c.micDeviceId,children:`Saved microphone (unavailable)`}):null,w.map(e=>(0,s.jsx)(`option`,{value:e.id,children:e.label},e.id))]}),(0,s.jsx)(`p`,{className:`mt-1 text-xs text-muted-foreground`,children:`Choose the laptop array if a USB headset echoes your voice. That echo is the headset's hardware sidetone, not JARVIS.`})]})]})]})}),(0,s.jsx)(`div`,{className:`cut bg-border p-px`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-4 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Quick actions`]}),(0,s.jsxs)(`div`,{className:`grid gap-2`,children:[[{label:`New chat`,action:()=>{f(),p?.(`chat`)}},{label:`Apps`,action:()=>{f(),p?.(`apps`)}},{label:`JARVIS Studio`,action:()=>{f(),p?.(`imagestudio`)}},{label:`Team mode`,action:()=>{f(),p?.(`team`)}},{label:`Market`,action:()=>{f(),p?.(`market`)}},{label:`Live flights`,action:()=>{f(),p?.(`flights`)}},{label:`Flight radar`,action:()=>{f(),p?.(`radar`)}},{label:`Police scanner`,action:()=>{f(),p?.(`policescanner`)}},{label:`Notes`,action:()=>{f(),p?.(`studio`)}},{label:`Settings`,action:()=>{f(),p?.(`settings`)}}].map(e=>(0,s.jsx)(`button`,{onClick:e.action,className:`cut-sm flex items-center gap-3 bg-secondary px-4 py-2 text-sm font-semibold uppercase tracking-wider hover:bg-accent hover:text-primary transition-colors`,children:e.label},e.label)),(0,s.jsx)(`a`,{href:a(),className:`cut-sm flex items-center gap-3 bg-secondary px-4 py-2 text-sm font-semibold uppercase tracking-wider hover:bg-accent hover:text-primary transition-colors`,children:`Get the JARVIS app`})]})]})})]}),(0,s.jsx)(`div`,{className:`cut bg-border p-px`,children:(0,s.jsxs)(`div`,{className:`cut h-full bg-card p-5`,children:[(0,s.jsxs)(`h3`,{className:`mb-4 font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2`,children:[(0,s.jsx)(`span`,{className:`h-2 w-2 rotate-45 bg-primary`}),` Recent activity`]}),e.length===0?(0,s.jsx)(`p`,{className:`font-mono text-sm text-muted-foreground`,children:`> No activity yet.`}):(0,s.jsx)(`ul`,{className:`space-y-1.5`,children:e.slice(-8).reverse().map(e=>(0,s.jsxs)(`li`,{className:`font-mono text-sm text-muted-foreground truncate`,children:[(0,s.jsxs)(`span`,{className:e.role===`user`?`text-primary`:`text-accent`,children:[e.role===`user`?`You`:`JARVIS`,`:`]}),` `,e.content||`…`]},e.id))})]})})]})})}export{c as default};
+import{r as e}from"./rolldown-runtime-7uEFuYyFw.js";
+import{n as t,t as n}from"./jsx-runtime-ktrHrOdh4.js";
+import{E as r,R as i,k as a}from"./helix-443250c5.js";
+var o=e(t()),s=n();
+
+const TABS = [
+  { id: `overview`, label: `Overview`, hint: `At a glance` },
+  { id: `system`, label: `System`, hint: `Core and voice` },
+  { id: `activity`, label: `Activity`, hint: `Messages` },
+  { id: `actions`, label: `Actions`, hint: `Quick launch` },
+];
+
+const QUICK_ACTIONS = [
+  { label: `New chat`, hint: `Open the console`, to: `chat` },
+  { label: `Apps`, hint: `All tools and apps`, to: `apps` },
+  { label: `JARVIS Studio`, hint: `Image studio`, to: `imagestudio` },
+  { label: `Team mode`, hint: `Multi-agent room`, to: `team` },
+  { label: `Market`, hint: `Live markets`, to: `market` },
+  { label: `Live flights`, hint: `Track aircraft`, to: `flights` },
+  { label: `Flight radar`, hint: `Radar view`, to: `radar` },
+  { label: `Police scanner`, hint: `Live scanner`, to: `policescanner` },
+  { label: `Notes`, hint: `Open notes`, to: `studio` },
+  { label: `Settings`, hint: `Preferences`, to: `settings` },
+];
+
+function fmtWhen(value) {
+  if (!value) return `—`;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? `—` : date.toLocaleString();
+}
+
+function fmtClock(value) {
+  if (!value) return ``;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? `` : date.toLocaleTimeString([], { hour: `2-digit`, minute: `2-digit` });
+}
+
+function c({
+  messages: e = [],
+  notes: t = [],
+  reminders: n = [],
+  settings: c = {},
+  setSettings: l,
+  micReady: u,
+  onRequestMic: d,
+  onClose: f,
+  onNavigate: p,
+}) {
+  const [health, setHealth] = (0, o.useState)(null);
+  const [livekit, setLivekit] = (0, o.useState)(null);
+  const [restartingVoice, setRestartingVoice] = (0, o.useState)(false);
+  const [lastChecked, setLastChecked] = (0, o.useState)(null);
+  const [refreshing, setRefreshing] = (0, o.useState)(false);
+  const [mics, setMics] = (0, o.useState)([]);
+  const [tab, setTab] = (0, o.useState)(`overview`);
+
+  const listMics = (0, o.useCallback)(async () => {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setMics(
+        devices
+          .filter((device) => device.kind === `audioinput` && device.deviceId)
+          .filter((device) => device.deviceId !== `default` && device.deviceId !== `communications`)
+          .map((device, index) => ({ id: device.deviceId, label: device.label || `Microphone ${index + 1}` })),
+      );
+    } catch {
+      setMics([]);
+    }
+  }, []);
+
+  (0, o.useEffect)(() => {
+    listMics();
+    const devices = navigator.mediaDevices;
+    if (devices?.addEventListener) {
+      devices.addEventListener(`devicechange`, listMics);
+      return () => devices.removeEventListener(`devicechange`, listMics);
+    }
+  }, [listMics, u]);
+
+  const refreshHealth = (0, o.useCallback)(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(`./api/health`, { cache: `no-store` });
+      if (!res.ok) throw Error(`HTTP ${res.status}`);
+      setHealth(await res.json());
+    } catch {
+      setHealth(null);
+    } finally {
+      setLastChecked(Date.now());
+      setRefreshing(false);
+    }
+  }, []);
+
+  const refreshLivekit = (0, o.useCallback)(async () => {
+    try {
+      const res = await fetch(`./api/livekit/status`, { cache: `no-store` });
+      setLivekit(res.ok ? await res.json() : null);
+    } catch {
+      setLivekit(null);
+    }
+  }, []);
+
+  (0, o.useEffect)(() => {
+    refreshHealth();
+    refreshLivekit();
+    const timer = window.setInterval(() => {
+      refreshHealth();
+      refreshLivekit();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refreshHealth, refreshLivekit]);
+
+  const restartVoice = (0, o.useCallback)(async () => {
+    setRestartingVoice(true);
+    try {
+      const res = await fetch(`./api/livekit/restart`, { method: `POST` });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw Error(data.error || `HTTP ${res.status}`);
+      i(`Restarting the voice room — the agent rejoins in a few seconds.`, `info`);
+      window.setTimeout(() => refreshLivekit(), 10000);
+    } catch (error) {
+      i(`Voice restart failed: ${error.message}`, `error`);
+    } finally {
+      setRestartingVoice(false);
+    }
+  }, [refreshLivekit]);
+
+  const messages = Array.isArray(e) ? e : [];
+  const notes = Array.isArray(t) ? t : [];
+  const reminders = Array.isArray(n) ? n : [];
+  const upcoming = reminders.filter((item) => !item.done).length;
+  const done = reminders.filter((item) => item.done).length;
+  const pending = Math.max(0, reminders.length - upcoming - done);
+
+  const coreRows = [
+    [`Provider`, c.provider || `—`],
+    [`Model`, c.provider === `brain` ? `auto (best per prompt)` : c.model || `server default`],
+    [`Server core`, health ? health.service || health.provider || `workers-ai` : `unreachable`],
+  ];
+  if (health?.local) {
+    coreRows.push([`Local model`, health.localModel ? `${health.localModels || 1} available` : `Ollama offline`]);
+    coreRows.push([`Ollama`, health.ollamaUrl || `—`]);
+  } else {
+    coreRows.push([`Workers AI`, health ? (health.ai ? `bound` : `not bound`) : `—`]);
+  }
+  coreRows.push([`Server key`, health ? (health.key ? `configured` : health.local ? `keyless (cloud core)` : `missing`) : `—`]);
+  if (health?.version) coreRows.push([`Version`, health.version]);
+
+  const voiceRoom = livekit
+    ? livekit.mode === `cloud`
+      ? `LiveKit Cloud`
+      : livekit.ready
+        ? `LiveKit · ready`
+        : livekit.server
+          ? livekit.agent
+            ? `LiveKit · warming`
+            : `LiveKit · starting`
+          : `not running`
+    : `—`;
+  coreRows.push([`Voice room`, voiceRoom]);
+
+  const localModelOffline = !!health && health.local === true && health.localModel === false;
+  const degraded = !!health && health.ok === false;
+  const statusLabel = health ? (degraded ? `Degraded` : localModelOffline ? `Online · cloud` : `Online`) : `Unreachable`;
+  const statusNote = health
+    ? degraded
+      ? `Core reported a problem`
+      : health.local && !health.localModel
+        ? `Cloud core ready · local model offline`
+        : `All systems nominal`
+    : `Core did not answer`;
+
+  const go = (to) => {
+    f();
+    p?.(to);
+  };
+
+  const actionButton = (action) =>
+    (0, s.jsxs)(
+      `button`,
+      {
+        type: `button`,
+        className: `dash-action`,
+        onClick: () => go(action.to),
+        children: [
+          (0, s.jsx)(`span`, { className: `dash-action-label`, children: action.label }),
+          (0, s.jsx)(`small`, { children: action.hint }),
+        ],
+      },
+      action.label,
+    );
+
+  const metric = (label, value, sub, accent = false) =>
+    (0, s.jsxs)(
+      `div`,
+      {
+        className: `dash-metric${accent ? ` is-accent` : ``}`,
+        children: [
+          (0, s.jsxs)(`div`, {
+            className: `dash-metric-label`,
+            children: [(0, s.jsx)(`span`, { className: `dash-dot` }), label],
+          }),
+          (0, s.jsx)(`div`, { className: `dash-metric-value`, children: value }),
+          (0, s.jsx)(`div`, { className: `dash-metric-sub`, children: sub }),
+        ],
+      },
+      label,
+    );
+
+  const activityList = (limit, full = false) => {
+    if (messages.length === 0) {
+      return (0, s.jsx)(`p`, { className: `dash-empty`, children: `> No activity yet.` });
+    }
+    const items = messages.slice(-limit).reverse();
+    return (0, s.jsx)(`ul`, {
+      className: `dash-activity${full ? ` is-full` : ``}`,
+      children: items.map((message, index) => {
+        const isUser = message?.role === `user`;
+        const at = fmtClock(message?.ts);
+        return (0, s.jsxs)(
+          `li`,
+          {
+            children: [
+              (0, s.jsxs)(`span`, {
+                className: `dash-role${isUser ? ` is-user` : ``}`,
+                children: [isUser ? `You` : `JARVIS`, at ? (0, s.jsx)(`em`, { children: at }) : null],
+              }),
+              (0, s.jsx)(`span`, { className: `dash-msg`, children: message?.content || `…` }),
+            ],
+          },
+          message?.id || `${message?.ts || index}-${index}`,
+        );
+      }),
+    });
+  };
+
+  const tabs = (0, s.jsx)(`div`, {
+    className: `dash-tabs`,
+    role: `group`,
+    "aria-label": `Dashboard sections`,
+    children: TABS.map((item) => {
+      const active = tab === item.id;
+      const badge = item.id === `overview` ? upcoming : item.id === `activity` ? messages.length : null;
+      return (0, s.jsxs)(
+        `button`,
+        {
+          type: `button`,
+          className: `dash-tab${active ? ` is-active` : ``}`,
+          onClick: () => setTab(item.id),
+          "aria-pressed": active,
+          children: [
+            (0, s.jsx)(`span`, { className: `dash-tab-label`, children: item.label }),
+            (0, s.jsxs)(`span`, {
+              className: `dash-tab-sub`,
+              children: [item.hint, badge ? ` · ${badge}` : ``],
+            }),
+          ],
+        },
+        item.id,
+      );
+    }),
+  });
+
+  const overviewPanel = (0, s.jsxs)(`div`, {
+    className: `dash-view`,
+    children: [
+      (0, s.jsxs)(`div`, {
+        className: `dash-metrics`,
+        children: [
+          metric(`Upcoming`, upcoming, `${done} done · ${pending} pending`, true),
+          metric(
+            `Messages`,
+            messages.length,
+            messages.length ? `Last ${fmtWhen(messages[messages.length - 1]?.ts)}` : `No messages yet`,
+          ),
+          metric(`Notes`, notes.length, notes.length === 1 ? `Saved note` : `Saved notes`),
+        ],
+      }),
+      (0, s.jsxs)(`div`, {
+        className: `dash-two`,
+        children: [
+          (0, s.jsxs)(`section`, {
+            className: `dash-panel`,
+            children: [
+              (0, s.jsxs)(`div`, {
+                className: `dash-panel-head`,
+                children: [
+                  (0, s.jsx)(`h3`, { className: `dash-title`, children: `Recent activity` }),
+                  (0, s.jsx)(`button`, {
+                    type: `button`,
+                    className: `dash-mini-btn`,
+                    onClick: () => setTab(`activity`),
+                    children: `View all`,
+                  }),
+                ],
+              }),
+              activityList(5),
+            ],
+          }),
+          (0, s.jsxs)(`section`, {
+            className: `dash-panel`,
+            children: [
+              (0, s.jsxs)(`div`, {
+                className: `dash-panel-head`,
+                children: [
+                  (0, s.jsx)(`h3`, { className: `dash-title`, children: `Quick launch` }),
+                  (0, s.jsx)(`button`, {
+                    type: `button`,
+                    className: `dash-mini-btn`,
+                    onClick: () => setTab(`actions`),
+                    children: `All actions`,
+                  }),
+                ],
+              }),
+              (0, s.jsx)(`div`, {
+                className: `dash-actions`,
+                children: QUICK_ACTIONS.slice(0, 4).map(actionButton),
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  const toggles = [
+    { key: `voiceEnabled`, label: `Voice output`, hint: `Speaks replies out loud` },
+    { key: `micEnabled`, label: `Mic input`, hint: `Hold Left Ctrl to talk` },
+  ];
+
+  const systemPanel = (0, s.jsxs)(`div`, {
+    className: `dash-view dash-system`,
+    children: [
+      (0, s.jsxs)(`section`, {
+        className: `dash-panel`,
+        children: [
+          (0, s.jsxs)(`div`, {
+            className: `dash-panel-head`,
+            children: [
+              (0, s.jsx)(`h3`, { className: `dash-title`, children: `Core` }),
+              (0, s.jsx)(`button`, {
+                type: `button`,
+                className: `dash-mini-btn`,
+                onClick: () => refreshHealth(),
+                disabled: refreshing,
+                children: refreshing ? `Checking...` : `Refresh`,
+              }),
+            ],
+          }),
+          (0, s.jsx)(`dl`, {
+            className: `dash-kv`,
+            children: coreRows.map(([key, value]) =>
+              (0, s.jsxs)(
+                `div`,
+                {
+                  className: `dash-kv-row`,
+                  children: [
+                    (0, s.jsx)(`dt`, { children: key }),
+                    (0, s.jsx)(`dd`, { children: value }),
+                  ],
+                },
+                key,
+              ),
+            ),
+          }),
+          livekit?.mode === `local`
+            ? (0, s.jsx)(`div`, {
+                className: `dash-panel-actions`,
+                children: (0, s.jsx)(`button`, {
+                  type: `button`,
+                  onClick: () => restartVoice(),
+                  disabled: restartingVoice,
+                  title: `Restart the local LiveKit server and Whisper agent`,
+                  className: `dash-btn`,
+                  children: restartingVoice ? `Restarting…` : `Restart voice`,
+                }),
+              })
+            : null,
+        ],
+      }),
+      (0, s.jsxs)(`section`, {
+        className: `dash-panel`,
+        children: [
+          (0, s.jsx)(`div`, {
+            className: `dash-panel-head`,
+            children: (0, s.jsx)(`h3`, { className: `dash-title`, children: `Voice & microphone` }),
+          }),
+          (0, s.jsxs)(`div`, {
+            className: `dash-voice-state`,
+            children: [
+              (0, s.jsx)(`span`, { className: `dash-dot${livekit?.ready || livekit?.mode === `cloud` ? ` is-live` : ``}` }),
+              (0, s.jsxs)(`span`, { children: [`Voice room: `, voiceRoom] }),
+            ],
+          }),
+          toggles.map(({ key, label, hint }) => {
+            const isMic = key === `micEnabled`;
+            const needsGrant = isMic && !u;
+            const on = isMic ? c.micEnabled && u : !!c.voiceEnabled;
+            return (0, s.jsxs)(
+              `div`,
+              {
+                className: `dash-toggle-row`,
+                children: [
+                  (0, s.jsxs)(`div`, {
+                    className: `dash-toggle-copy`,
+                    children: [
+                      (0, s.jsx)(`div`, { className: `dash-toggle-title`, children: label }),
+                      (0, s.jsx)(`div`, {
+                        className: `dash-toggle-hint`,
+                        children: needsGrant ? `Click Allow to grant microphone access` : hint,
+                      }),
+                    ],
+                  }),
+                  (0, s.jsx)(`button`, {
+                    type: `button`,
+                    "aria-pressed": !!on,
+                    title: needsGrant ? `Allow microphone access` : on ? `Mute ${label.toLowerCase()}` : `Unmute ${label.toLowerCase()}`,
+                    onClick: async () => {
+                      if (needsGrant) {
+                        const granted = await d();
+                        if (granted) l((settings) => ({ ...settings, micEnabled: true }));
+                        i(granted ? `Microphone on` : `Microphone access was not granted.`, granted ? `info` : `error`);
+                        return;
+                      }
+                      const next = isMic ? !c.micEnabled : !c.voiceEnabled;
+                      l((settings) => (isMic ? { ...settings, micEnabled: next } : { ...settings, voiceEnabled: next }));
+                      i(next ? (isMic ? `Microphone on` : `Voice on`) : isMic ? `Microphone muted` : `Voice muted`, `info`);
+                    },
+                    className: `dash-toggle${on || needsGrant ? ` is-on` : ``}`,
+                    children: needsGrant ? `Allow` : on ? `On` : `Muted`,
+                  }),
+                ],
+              },
+              key,
+            );
+          }),
+          (0, s.jsxs)(`div`, {
+            className: `dash-field`,
+            children: [
+              (0, s.jsx)(`label`, { htmlFor: `helix-mic-device`, children: `Microphone device` }),
+              (0, s.jsxs)(`select`, {
+                id: `helix-mic-device`,
+                value: c.micDeviceId || `default`,
+                disabled: !u,
+                onChange: (event) => {
+                  const value = event.target.value;
+                  const picked = mics.find((mic) => mic.id === value);
+                  l((settings) => ({ ...settings, micDeviceId: value }));
+                  i(`Microphone: ${picked?.label || `system default`}`, `info`);
+                },
+                className: `dash-select`,
+                children: [
+                  (0, s.jsx)(`option`, { value: `default`, children: `System default` }),
+                  c.micDeviceId && c.micDeviceId !== `default` && !mics.some((mic) => mic.id === c.micDeviceId)
+                    ? (0, s.jsx)(`option`, { value: c.micDeviceId, children: `Saved microphone (unavailable)` })
+                    : null,
+                  mics.map((mic) => (0, s.jsx)(`option`, { value: mic.id, children: mic.label }, mic.id)),
+                ],
+              }),
+              (0, s.jsx)(`p`, {
+                className: `dash-hint`,
+                children: `Choose the laptop array if a USB headset echoes your voice. That echo is the headset's hardware sidetone, not JARVIS.`,
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  const activityPanel = (0, s.jsx)(`div`, {
+    className: `dash-view`,
+    children: (0, s.jsxs)(`section`, {
+      className: `dash-panel`,
+      children: [
+        (0, s.jsxs)(`div`, {
+          className: `dash-panel-head`,
+          children: [
+            (0, s.jsx)(`h3`, { className: `dash-title`, children: `Activity` }),
+            (0, s.jsx)(`span`, {
+              className: `dash-chip`,
+              children: `${messages.length} ${messages.length === 1 ? `message` : `messages`}`,
+            }),
+          ],
+        }),
+        activityList(messages.length, true),
+      ],
+    }),
+  });
+
+  const actionsPanel = (0, s.jsx)(`div`, {
+    className: `dash-view`,
+    children: (0, s.jsxs)(`section`, {
+      className: `dash-panel`,
+      children: [
+        (0, s.jsxs)(`div`, {
+          className: `dash-panel-head`,
+          children: [
+            (0, s.jsx)(`h3`, { className: `dash-title`, children: `Quick actions` }),
+            (0, s.jsx)(`span`, { className: `dash-chip`, children: `${QUICK_ACTIONS.length} shortcuts` }),
+          ],
+        }),
+        (0, s.jsx)(`div`, {
+          className: `dash-actions dash-actions-all`,
+          children: QUICK_ACTIONS.map(actionButton),
+        }),
+        (0, s.jsxs)(`a`, {
+          href: a(),
+          className: `dash-action dash-action-link`,
+          children: [
+            (0, s.jsx)(`span`, { className: `dash-action-label`, children: `Get the JARVIS app` }),
+            (0, s.jsx)(`small`, { children: `Open the app page` }),
+          ],
+        }),
+      ],
+    }),
+  });
+
+  return (0, s.jsx)(r, {
+    title: `Dashboard`,
+    onClose: f,
+    maxW: `max-w-[960px]`,
+    sharp: !0,
+    children: (0, s.jsxs)(`div`, {
+      className: `dash-black`,
+      children: [
+        (0, s.jsxs)(`div`, {
+          className: `dash-status`,
+          children: [
+            (0, s.jsxs)(`div`, {
+              className: `dash-status-copy`,
+              children: [
+                (0, s.jsxs)(`div`, {
+                  className: `dash-kicker`,
+                  children: [
+                    (0, s.jsx)(`span`, { className: `dash-diamond${degraded || !health ? ` is-warn` : ``}` }),
+                    `JARVIS core status`,
+                  ],
+                }),
+                (0, s.jsxs)(`div`, {
+                  className: `dash-status-row`,
+                  children: [
+                    (0, s.jsx)(`strong`, { className: `dash-state`, children: statusLabel }),
+                    (0, s.jsx)(`span`, { className: `dash-state-note`, children: statusNote }),
+                  ],
+                }),
+                (0, s.jsx)(`div`, {
+                  className: `dash-status-meta`,
+                  children: lastChecked
+                    ? `Checked ${new Date(lastChecked).toLocaleTimeString([], { hour: `2-digit`, minute: `2-digit`, second: `2-digit` })} · auto refresh 15s`
+                    : `Checking...`,
+                }),
+              ],
+            }),
+            (0, s.jsxs)(`div`, {
+              className: `dash-status-actions`,
+              children: [
+                localModelOffline
+                  ? (0, s.jsx)(`button`, {
+                      type: `button`,
+                      onClick: () => window.open(`https://ollama.com/download`, `_blank`, `noopener,noreferrer`),
+                      className: `dash-btn`,
+                      children: `Install Ollama`,
+                    })
+                  : null,
+                (0, s.jsx)(`button`, {
+                  type: `button`,
+                  onClick: () => refreshHealth(),
+                  disabled: refreshing,
+                  className: `dash-btn dash-btn-primary`,
+                  "aria-label": `Refresh system status`,
+                  title: `Refresh now`,
+                  children: refreshing ? `Checking...` : `Refresh`,
+                }),
+              ],
+            }),
+          ],
+        }),
+        tabs,
+        tab === `overview`
+          ? overviewPanel
+          : tab === `system`
+            ? systemPanel
+            : tab === `activity`
+              ? activityPanel
+              : actionsPanel,
+      ],
+    }),
+  });
+}
+
+export{c as default};

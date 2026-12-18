@@ -235,6 +235,28 @@ test('pages declare sstarkindustries.com as the canonical URL', () => {
   assert.ok(workflow.includes('https://jarvis-o2lv.onrender.com/api/health'));
 });
 
+test('dashboard assets are linked and share the same cache version across shell files', () => {
+  const pub = path.join(ROOT, 'public');
+  const indexHtml = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
+  const helixHtml = fs.readFileSync(path.join(pub, 'helix.html'), 'utf8');
+  const build = JSON.parse(fs.readFileSync(path.join(pub, 'build.json'), 'utf8'));
+  const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
+  const metaBuild = (html) => /<meta name="helix-build" content="([^"]+)" \/>/.exec(html)?.[1];
+  assert.ok(metaBuild(indexHtml), 'index.html has no build meta');
+  assert.equal(metaBuild(indexHtml), build.build, 'index.html build differs from build.json');
+  assert.equal(metaBuild(helixHtml), build.build, 'helix.html build differs from build.json');
+  assert.ok(sw.includes(`const VERSION = '${build.build}';`), 'sw.js version differs from build.json');
+  for (const [name, html] of [['index.html', indexHtml], ['helix.html', helixHtml]]) {
+    assert.match(html, /href="\.\/dashboard-black\.css\?v=dashboard-black-\d+"/, `${name} has no versioned dashboard stylesheet link`);
+  }
+  const css = fs.readFileSync(path.join(pub, 'dashboard-black.css'), 'utf8');
+  assert.ok(css.includes('.dash-black') && css.includes('background: #000'), 'dashboard stylesheet has no black dashboard rules');
+  const dashboard = fs.readFileSync(path.join(pub, 'DashboardModal-0a3dec7ca.js'), 'utf8');
+  for (const label of ['Overview', 'System', 'Activity', 'Actions', 'New chat', 'Settings']) {
+    assert.ok(dashboard.includes(label), `DashboardModal is missing ${label}`);
+  }
+});
+
 test('onrender redirects wait for a valid HTTPS JARVIS page in auto mode', async () => {
   let now = 1000;
   let ready = false;
