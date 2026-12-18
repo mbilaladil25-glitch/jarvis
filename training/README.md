@@ -32,7 +32,7 @@ The default base model is `Qwen/Qwen2.5-0.5B-Instruct` (Apache 2.0). The first r
 ## 1. Export the journal
 
 ```bash
-curl -o jarvis-journal.jsonl http://127.0.0.1:10000/api/journal/export
+curl -o jarvis-journal.jsonl http://localhost:5000/api/journal/export
 ```
 
 On the hosted site, add `-H "Authorization: Bearer $JARVIS_JOURNAL_TOKEN"`. The route returns JSONL by default and `?format=json` for JSON; both are accepted.

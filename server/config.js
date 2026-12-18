@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 export const VERSION = '1.0.0';
 export const SERVICE_NAME = 'jarvis';
-export const PORT = Number(process.env.PORT) || 10000;
+// Local runs default to http://localhost:5000; the Dockerfile sets PORT=10000 for Render.
+const portText = String(process.env.PORT || '').trim();
+const configuredPort = /^\d+$/.test(portText) ? Number(portText) : 0;
+export const PORT = configuredPort > 0 && configuredPort < 65536 ? configuredPort : 5000;
 export const DEPLOY_REGION = String(process.env.RENDER_REGION || '').trim();
 export const REGION = DEPLOY_REGION || 'oregon';
 export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');

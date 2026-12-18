@@ -583,7 +583,7 @@ function PcControlModal({ onClose }) {
             h("input", {
               value: link,
               onChange: function (ev) { setLink(ev.target.value); },
-              placeholder: "http://127.0.0.1:10000/api",
+              placeholder: "http://localhost:5000/api",
               className: FIELD,
             }),
             h("input", {

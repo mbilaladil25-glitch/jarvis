@@ -5,7 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // End-to-end checks for the tool handling database and the live self-model.
@@ -666,5 +666,17 @@ test('console API client strips system prompts and forwards explicit mode fields
     globalThis.fetch = beforeFetch;
     if (beforeStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = beforeStorage;
+  }
+});
+
+test('local server defaults to port 5000 and ignores invalid PORT values', () => {
+  const script = "import('./server/config.js').then((m) => process.stdout.write(String(m.PORT)))";
+  for (const [value, expected] of [[undefined, '5000'], ['', '5000'], ['0', '5000'], ['5000abc', '5000'], ['70000', '5000'], ['6123', '6123']]) {
+    const env = { ...process.env };
+    delete env.PORT;
+    if (value !== undefined) env.PORT = value;
+    const result = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), expected, `PORT=${String(value)}`);
   }
 });

@@ -16,7 +16,7 @@ Everything from the old Python Jarvis app is gone. The UI is the only thing kept
 npm start
 ```
 
-Open `http://127.0.0.1:10000` (or set `PORT`).
+Open `http://localhost:5000` (or set `PORT`).
 
 Run the server checks (tool database, health, self-model, chat prompt with a fake model, and local PC control):
 
@@ -77,9 +77,9 @@ Every tool run in `/api/chat` first checks the registry. If a tool is switched o
 | `POST /api/tools/toggle` | Switch a tool on or off: `{ "name": "calc", "enabled": false }` (local or bearer token) |
 
 ```bash
-curl http://127.0.0.1:10000/api/tools
-curl "http://127.0.0.1:10000/api/tools/runs?limit=10&tool=calc"
-curl -X POST http://127.0.0.1:10000/api/tools/toggle \
+curl http://localhost:5000/api/tools
+curl "http://localhost:5000/api/tools/runs?limit=10&tool=calc"
+curl -X POST http://localhost:5000/api/tools/toggle \
   -H 'content-type: application/json' -d '{"name":"calc","enabled":false}'
 ```
 
@@ -109,11 +109,11 @@ JARVIS can control its own Windows PC through a local, token-protected API. The 
 Setup on the Windows PC:
 
 1. Run `npm install` once, then `npm start`.
-2. Open `http://127.0.0.1:10000` (or your `PORT`) in Brave.
-3. Open **PC Control**. On that same computer the panel connects to its PC controls by itself. If it does not, click **Connect** and paste the local link `http://127.0.0.1:10000/api` and the token. The token is `JARVIS_PC_TOKEN` if you set it (minimum 16 characters). If it is unset, JARVIS creates a random token on first use in `data/jarvis-pc-token.txt`.
+2. Open `http://localhost:5000` (or your `PORT`) in Brave.
+3. Open **PC Control**. On that same computer the panel connects to its PC controls by itself. If it does not, click **Connect** and paste the local link `http://localhost:5000/api` and the token. The token is `JARVIS_PC_TOKEN` if you set it (minimum 16 characters). If it is unset, JARVIS creates a random token on first use in `data/jarvis-pc-token.txt`.
 4. After that the panel tabs and chat commands (`pc status`, `type ...`, `type into Notepad: hello`, `type hello into Notepad`, `open notepad`, `click 400 300`, `browser go to ...`) use the PC. In the panel, pick a **Target window** to type, press keys, click, scroll and send shortcuts into another app; JARVIS focuses that window first, so clicking the panel does not steal your text. In chat, `open app <name>` always launches a PC app; plain `open <name>` opens a JARVIS panel when the name matches one (for example `open settings` or `open browser`).
 
-Use the same host name in the page and the link (`127.0.0.1` with `127.0.0.1`) so the browser treats the call as same-origin. Set `JARVIS_PC_CONTROL=off` to disable PC control.
+Use the same host name in the page and the link (`localhost` with `localhost`, or `127.0.0.1` with `127.0.0.1`) so the browser treats the call as same-origin. Set `JARVIS_PC_CONTROL=off` to disable PC control.
 
 Security rules:
 
@@ -122,7 +122,7 @@ Security rules:
 - Every action needs the token (`X-Arck-Token` for the existing panel, or `X-Jarvis-Token` / `Authorization: Bearer` for scripts). `/api/pc/pair` only answers a local loopback request and is never available through a proxy.
 - Cross-origin browser requests are rejected. Remote tunnels are disabled (`POST /api/pc/tunnel` returns 403). The hosted Render console has no PC control.
 
-Custom API quick reference (`http://127.0.0.1:10000/api/pc`):
+Custom API quick reference (`http://localhost:5000/api/pc`):
 
 All actions are `POST /api/pc` with JSON `{ "action": "...", ... }` and the token header. `GET /api/pc` returns status. `GET /api/pc/pair` returns the local link and token to the PC itself only.
 
@@ -147,14 +147,14 @@ All actions are `POST /api/pc` with JSON `{ "action": "...", ... }` and the toke
 
 ```bash
 TOKEN=$(cat data/jarvis-pc-token.txt)
-curl http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN"
-curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl http://localhost:5000/api/pc -H "Authorization: Bearer $TOKEN"
+curl -X POST http://localhost:5000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"action":"window","windowAction":"list"}'
-curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl -X POST http://localhost:5000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"action":"browser","browserAction":"navigate","target":"https://example.com"}'
-curl -X POST http://127.0.0.1:10000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl -X POST http://localhost:5000/api/pc -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"action":"mouse","mouseAction":"click","x":400,"y":300}'
-curl -o shot.png http://127.0.0.1:10000/api/pc/screenshot -H "Authorization: Bearer $TOKEN"
+curl -o shot.png http://localhost:5000/api/pc/screenshot -H "Authorization: Bearer $TOKEN"
 ```
 
 Chat and voice commands for the PC:
@@ -191,10 +191,10 @@ Journal routes are open from localhost only. On a hosted site, they need `Author
 | `POST /api/journal/rate` | Set a rating: `{ "id": 1, "rating": 1 }` (`1`, `-1`, or `0` to clear) |
 
 ```bash
-curl http://127.0.0.1:10000/api/journal/stats
-curl "http://127.0.0.1:10000/api/journal?limit=20"
-curl -o jarvis-journal.jsonl http://127.0.0.1:10000/api/journal/export
-curl -X POST http://127.0.0.1:10000/api/journal/rate \
+curl http://localhost:5000/api/journal/stats
+curl "http://localhost:5000/api/journal?limit=20"
+curl -o jarvis-journal.jsonl http://localhost:5000/api/journal/export
+curl -X POST http://localhost:5000/api/journal/rate \
   -H 'content-type: application/json' -d '{"id":1,"rating":1}'
 ```
 
@@ -218,7 +218,7 @@ Other live routes:
 `training/jarvis_brain.py` is a local Python script that reads an export from `GET /api/journal/export`, builds QLoRA training data, trains a candidate adapter, and promotes it only if it passes a small held-out test set. It never changes the active adapter when training or evaluation fails.
 
 ```bash
-curl -o jarvis-journal.jsonl http://127.0.0.1:10000/api/journal/export
+curl -o jarvis-journal.jsonl http://localhost:5000/api/journal/export
 python training/jarvis_brain.py --export jarvis-journal.jsonl
 ```
 
