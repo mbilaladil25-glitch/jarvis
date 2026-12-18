@@ -83,7 +83,7 @@ const child = spawn(process.execPath, ['server/index.js'], {
     JARVIS_JOURNAL: 'on',
     JARVIS_JOURNAL_TOKEN: 'test-token-123',
     JARVIS_TOOL_DB: 'on',
-    JARVIS_PUBLIC_URL: 'https://stark-industries.com',
+    JARVIS_PUBLIC_URL: 'https://sstarkindustries.com',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -171,58 +171,65 @@ test('health, tool database, and self-model start in sync', async () => {
 });
 
 test('page visits on www and any onrender.com host redirect to the public URL', async () => {
-  const newRenderRoot = await requestHost('/', 'stark-industries.onrender.com');
+  const newRenderRoot = await requestHost('/', 'jarvis-o2lv.onrender.com');
   assert.equal(newRenderRoot.status, 301);
-  assert.equal(newRenderRoot.location, 'https://stark-industries.com/');
+  assert.equal(newRenderRoot.location, 'https://sstarkindustries.com/');
 
   const legacyRoot = await requestHost('/?utm=old', 'jarvis-o2lv.onrender.com');
   assert.equal(legacyRoot.status, 301);
-  assert.equal(legacyRoot.location, 'https://stark-industries.com/?utm=old');
+  assert.equal(legacyRoot.location, 'https://sstarkindustries.com/?utm=old');
 
   const previewPage = await requestHost('/install/', 'jarvis-preview-abc.onrender.com');
   assert.equal(previewPage.status, 301);
-  assert.equal(previewPage.location, 'https://stark-industries.com/install/');
+  assert.equal(previewPage.location, 'https://sstarkindustries.com/install/');
 
-  const wwwPage = await requestHost('/install/?x=1', 'www.stark-industries.com');
+  const wwwPage = await requestHost('/install/?x=1', 'www.sstarkindustries.com');
   assert.equal(wwwPage.status, 301);
-  assert.equal(wwwPage.location, 'https://stark-industries.com/install/?x=1');
+  assert.equal(wwwPage.location, 'https://sstarkindustries.com/install/?x=1');
 
-  const apex = await requestHost('/', 'stark-industries.com');
+  const apex = await requestHost('/', 'sstarkindustries.com');
   assert.equal(apex.status, 200);
 
   const lookalike = await requestHost('/', 'notonrender.com');
   assert.equal(lookalike.status, 200);
   assert.equal(lookalike.location, '');
 
-  const api = await requestHost('/api/health', 'stark-industries.onrender.com');
+  const api = await requestHost('/api/health', 'jarvis-o2lv.onrender.com');
   assert.equal(api.status, 200);
   assert.equal(api.location, '');
 
-  const asset = await requestHost('/icon-512.png', 'www.stark-industries.com');
+  const asset = await requestHost('/icon-512.png', 'www.sstarkindustries.com');
   assert.equal(asset.status, 200);
   assert.equal(asset.location, '');
 
-  const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.stark-industries.com');
+  const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.sstarkindustries.com');
   assert.equal(wellKnown.status, 200);
   assert.equal(wellKnown.location, '');
 });
 
-test('pages declare stark-industries.com as the canonical URL', () => {
+test('pages declare sstarkindustries.com as the canonical URL', () => {
   const pages = [
-    ['index.html', 'https://stark-industries.com/', true],
-    ['helix.html', 'https://stark-industries.com/', true],
-    ['install/index.html', 'https://stark-industries.com/install/', false],
-    ['pc-phone.html', 'https://stark-industries.com/pc-phone.html', false],
-    ['pcstream.html', 'https://stark-industries.com/pcstream.html', false],
+    ['index.html', 'https://sstarkindustries.com/', true],
+    ['helix.html', 'https://sstarkindustries.com/', true],
+    ['install/index.html', 'https://sstarkindustries.com/install/', false],
+    ['pc-phone.html', 'https://sstarkindustries.com/pc-phone.html', false],
+    ['pcstream.html', 'https://sstarkindustries.com/pcstream.html', false],
   ];
   for (const [file, canonical, hasOgUrl] of pages) {
     const html = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
     assert.ok(html.includes(`<link rel="canonical" href="${canonical}" />`), `${file} has no canonical link`);
-    if (hasOgUrl) assert.ok(html.includes('<meta property="og:url" content="https://stark-industries.com/" />'), `${file} has a non-canonical og:url`);
+    if (hasOgUrl) assert.ok(html.includes('<meta property="og:url" content="https://sstarkindustries.com/" />'), `${file} has a non-canonical og:url`);
     assert.ok(!html.includes('onrender.com'), `${file} mentions onrender.com`);
+    assert.ok(!html.includes('stark-industries.com'), `${file} still mentions the old domain`);
+  }
+  for (const file of ['index.html', 'helix.html']) {
+    const html = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
+    for (const [, script] of html.matchAll(/(?:src|href)="\.\/([^"]+\.js)"/g)) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'public', script)), `${file} references missing script ${script}`);
+    }
   }
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'keep-alive.yml'), 'utf8');
-  assert.ok(workflow.includes('https://stark-industries.com/api/health'));
+  assert.ok(workflow.includes('https://sstarkindustries.com/api/health'));
   assert.ok(!workflow.includes('onrender.com'), 'keep-alive workflow still pings an onrender.com URL');
 });
 
@@ -624,7 +631,7 @@ test('console API client strips system prompts and forwards explicit mode fields
     return new Response('data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
   };
   try {
-    const client = await import(pathToFileURL(path.join(ROOT, 'public', 'helix-api-xoOkJjW5F.js')).href);
+    const client = await import(pathToFileURL(path.join(ROOT, 'public', 'helix-api-d791677e.js')).href);
     const complete = await client.o({
       system: 'CLIENT_SYSTEM_OVERRIDE',
       messages: [
@@ -678,5 +685,17 @@ test('local server defaults to port 5000 and ignores invalid PORT values', () =>
     const result = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), expected, `PORT=${String(value)}`);
+  }
+});
+
+test('public URL defaults to sstarkindustries.com and migrates the old domain', () => {
+  const script = "import('./server/config.js').then((m) => process.stdout.write(m.PUBLIC_URL))";
+  for (const [value, expected] of [[undefined, 'https://sstarkindustries.com'], ['', 'https://sstarkindustries.com'], ['https://stark-industries.com', 'https://sstarkindustries.com'], ['https://www.stark-industries.com/', 'https://sstarkindustries.com'], ['https://example.com/', 'https://example.com']]) {
+    const env = { ...process.env };
+    delete env.JARVIS_PUBLIC_URL;
+    if (value !== undefined) env.JARVIS_PUBLIC_URL = value;
+    const result = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), expected, `JARVIS_PUBLIC_URL=${String(value)}`);
   }
 });

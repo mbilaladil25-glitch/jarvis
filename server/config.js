@@ -10,7 +10,19 @@ export const PORT = configuredPort > 0 && configuredPort < 65536 ? configuredPor
 export const DEPLOY_REGION = String(process.env.RENDER_REGION || '').trim();
 export const REGION = DEPLOY_REGION || 'oregon';
 export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');
-export const PUBLIC_URL = (process.env.JARVIS_PUBLIC_URL || 'https://stark-industries.com').replace(/\/+$/, '');
+const DEFAULT_PUBLIC_URL = 'https://sstarkindustries.com';
+const LEGACY_PUBLIC_HOSTS = new Set(['stark-industries.com', 'www.stark-industries.com']);
+function resolvePublicUrl(raw) {
+  const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return DEFAULT_PUBLIC_URL;
+  try {
+    const parsed = new URL(cleaned);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && LEGACY_PUBLIC_HOSTS.has(parsed.hostname.toLowerCase())) return DEFAULT_PUBLIC_URL;
+  } catch {}
+  return cleaned;
+}
+// The old stark-industries.com domain points at an unrelated site; migrate stale env values to the new domain.
+export const PUBLIC_URL = resolvePublicUrl(process.env.JARVIS_PUBLIC_URL);
 export const UPSTREAM_PROVIDER = process.env.JARVIS_UPSTREAM_PROVIDER || 'helix';
 export const UPSTREAM_MODEL = process.env.JARVIS_UPSTREAM_MODEL || 'cohere/command-a';
 export const MODEL_BASE = (process.env.JARVIS_MODEL_BASE || '').replace(/\/+$/, '');

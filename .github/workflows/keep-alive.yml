@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Ping the health endpoint
         run: |
-          url=https://stark-industries.com/api/health
+          url=https://sstarkindustries.com/api/health
           if curl --fail --silent --show-error --connect-timeout 10 --max-time 65 "$url" > /dev/null; then
             echo "Awake: $url"
           else

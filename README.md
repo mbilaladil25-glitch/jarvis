@@ -235,7 +235,7 @@ Optional environment variables:
 | Name | Use |
 | --- | --- |
 | `JARVIS_UPSTREAM` | Base URL of the hosted JARVIS core (default above) |
-| `JARVIS_PUBLIC_URL` | Public site URL used for canonical page redirects and user-agent contact text (default `https://stark-industries.com`) |
+| `JARVIS_PUBLIC_URL` | Public site URL used for canonical page redirects and user-agent contact text (default `https://sstarkindustries.com`) |
 | `JARVIS_PROVIDER=groq` + `GROQ_API_KEY` + `JARVIS_MODEL` | Use Groq directly |
 | `JARVIS_PROVIDER=gemini` + `GEMINI_API_KEY` + `JARVIS_MODEL` | Use Gemini directly |
 | `JARVIS_PROVIDER=openrouter` + `OPENROUTER_API_KEY` + `JARVIS_MODEL` | Use OpenRouter directly |
@@ -255,16 +255,16 @@ Never commit real keys. If a provider call fails, JARVIS falls back to the hoste
 
 ## Deploy
 
-Render service: `jarvis` → canonical public URL `https://stark-industries.com`. Push to `main`; Render deploys the Dockerfile automatically.
+Render service: `jarvis` → canonical public URL `https://sstarkindustries.com`. Push to `main`; Render deploys the Dockerfile automatically.
 
-Custom domains `stark-industries.com` and `www.stark-industries.com` are declared in `render.yaml` and work on Render's free plan. To make `https://stark-industries.com` the live JARVIS address:
+Custom domains `sstarkindustries.com` and `www.sstarkindustries.com` are declared in `render.yaml` and work on Render's free plan. To make `https://sstarkindustries.com` the live JARVIS address:
 
-1. In the Render Dashboard, open the JARVIS web service. In **Environment → Environment Variables**, confirm `JARVIS_PUBLIC_URL` = `https://stark-industries.com` (add it if missing; if you change it, choose **Save, rebuild, and deploy**).
-2. Go to **Settings → Custom Domains → + Add Custom Domain**. Add `stark-industries.com`. Add `www.stark-industries.com` too if you want the second free custom domain; it redirects to the apex domain.
-3. At your DNS provider, remove old `A` and `AAAA` records for the apex and `www` hosts. For the apex `stark-industries.com`, add an `A` record to `216.24.57.1` (or an `ALIAS`/`ANAME`/flattened `CNAME` to the target Render shows in Custom Domains). For `www`, add a `CNAME` to the target Render shows. That DNS target is only for DNS; the public URL stays `https://stark-industries.com`.
+1. In the Render Dashboard, open the JARVIS web service. In **Environment → Environment Variables**, confirm `JARVIS_PUBLIC_URL` = `https://sstarkindustries.com` (add it if missing; if you change it, choose **Save, rebuild, and deploy**).
+2. Go to **Settings → Custom Domains → + Add Custom Domain**. Add `sstarkindustries.com`. Add `www.sstarkindustries.com` too if you want the second free custom domain; it redirects to the apex domain.
+3. At your DNS provider, remove old `A` and `AAAA` records for the apex and `www` hosts. For the apex `sstarkindustries.com`, add an `A` record to `216.24.57.1` (or an `ALIAS`/`ANAME`/flattened `CNAME` to the target Render shows in Custom Domains). For `www`, add a `CNAME` to the target Render shows. That DNS target is only for DNS; the public URL stays `https://sstarkindustries.com`.
 4. Click **Verify** in Render Custom Domains. Render issues the HTTPS certificate automatically through Let's Encrypt.
-5. After `https://stark-industries.com` loads JARVIS with a valid certificate, remove the `onrender.com` address from public use: **Settings → Custom Domains → Render Subdomain → Disabled**. Requests to the old `onrender.com` host then return 404. For a Blueprint-managed service, uncomment `renderSubdomainPolicy: disabled` in `render.yaml` instead.
+5. After `https://sstarkindustries.com` loads JARVIS with a valid certificate, remove the `onrender.com` address from public use: **Settings → Custom Domains → Render Subdomain → Disabled**. Requests to the old `onrender.com` host then return 404. For a Blueprint-managed service, uncomment `renderSubdomainPolicy: disabled` in `render.yaml` instead.
 
-The server redirects page visits on `www.stark-industries.com` and on any `onrender.com` host to `https://stark-industries.com`; API health checks still answer on a Render host for Render's probe. The HTML pages declare `https://stark-industries.com/` as their canonical URL.
+The server redirects page visits on `www.sstarkindustries.com` and on any `onrender.com` host to `https://sstarkindustries.com`; API health checks still answer on a Render host for Render's probe. The HTML pages declare `https://sstarkindustries.com/` as their canonical URL.
 
-**Render free plan wake-up:** Render sleeps a free web service after 15 minutes without requests, and the first visit then waits about 30-60 seconds on Render's wake-up screen. The `.github/workflows/keep-alive.yml` workflow pings `https://stark-industries.com/api/health` every 5 minutes from the public GitHub repository, which keeps the service awake and uses about 720-744 of the 750 free instance hours per month. After the workflow is on `main`, run it once from the GitHub **Actions** tab with **Run workflow**. GitHub pauses scheduled workflows after 60 days without repository commits. For always-on hosting with no pinger, use a paid Render instance or run JARVIS on your own PC.
+**Render free plan wake-up:** Render sleeps a free web service after 15 minutes without requests, and the first visit then waits about 30-60 seconds on Render's wake-up screen. The `.github/workflows/keep-alive.yml` workflow pings `https://sstarkindustries.com/api/health` every 5 minutes from the public GitHub repository, which keeps the service awake and uses about 720-744 of the 750 free instance hours per month. After the workflow is on `main`, run it once from the GitHub **Actions** tab with **Run workflow**. GitHub pauses scheduled workflows after 60 days without repository commits. For always-on hosting with no pinger, use a paid Render instance or run JARVIS on your own PC.
