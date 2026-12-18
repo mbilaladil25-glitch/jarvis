@@ -1,0 +1,34 @@
+name: Keep JARVIS awake
+
+on:
+  schedule:
+    # Render free web services sleep after 15 minutes without requests.
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the health endpoint
+        run: |
+          ok=0
+          for url in https://jarvis-o2lv.onrender.com/api/health https://stark-industries.com/api/health; do
+            if curl --fail --silent --show-error --connect-timeout 10 --max-time 65 "$url" > /dev/null; then
+              echo "Awake: $url"
+              ok=1
+            else
+              echo "No answer yet: $url"
+            fi
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::warning::JARVIS did not answer on either URL."
+          fi
