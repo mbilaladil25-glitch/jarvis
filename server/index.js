@@ -36,7 +36,7 @@ const MIME = {
 const HASHED_ASSET = /-[A-Za-z0-9_-]{8,9}\.(?:js|css|woff2?)$/;
 
 // www.<PUBLIC_HOST> goes to the canonical URL. Onrender.com pages keep serving
-// JARVIS until the public domain resolves in DNS (see server/redirects.js).
+// JARVIS until the public URL serves a verified HTTPS JARVIS page (see server/redirects.js).
 const shouldRedirectHost = createHostRedirector({ publicUrl: PUBLIC_URL, mode: ONRENDER_REDIRECT_MODE });
 
 function cacheControl(rel) {

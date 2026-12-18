@@ -235,43 +235,129 @@ test('pages declare sstarkindustries.com as the canonical URL', () => {
   assert.ok(workflow.includes('https://jarvis-o2lv.onrender.com/api/health'));
 });
 
-test('onrender redirects wait for the public domain to resolve in auto mode', async () => {
+test('onrender redirects wait for a valid HTTPS JARVIS page in auto mode', async () => {
   let now = 1000;
-  let resolves = false;
-  let lookups = 0;
-  const lookup = async (host) => {
-    lookups += 1;
-    assert.equal(host, 'sstarkindustries.com');
-    if (resolves) return { address: '216.24.57.1', family: 4 };
-    const err = new Error('not found');
-    err.code = 'ENOTFOUND';
-    throw err;
+  let ready = false;
+  let checks = 0;
+  const jarvisHtml = '<!DOCTYPE html><html><head><meta name="helix-build" content="jarvis-1.0.0-stark34-" /><title>JARVIS &mdash; AI console</title></head><body>JARVIS</body></html>';
+  const fetchPage = async (url, options) => {
+    checks += 1;
+    assert.equal(url, 'https://sstarkindustries.com/');
+    assert.equal(options.redirect, 'manual');
+    if (!ready) throw new Error('TLS certificate is not valid yet');
+    return new Response(jarvisHtml, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
   };
   const redirects = createHostRedirector({
     publicUrl: 'https://sstarkindustries.com',
     mode: 'auto',
-    lookup,
+    fetchPage,
     now: () => now,
     missTtlMs: 100,
     okTtlMs: 1000,
   });
   assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+  await redirects.ready();
+  assert.equal(checks, 1);
   assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
-  assert.equal(lookups, 1, 'miss should be cached');
-  resolves = true;
+  assert.equal(checks, 1, 'failed HTTPS check should be cached');
+  ready = true;
   now += 101;
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), false, 'stale failure serves JARVIS while rechecking');
+  await redirects.ready();
+  assert.equal(checks, 2);
   assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
-  assert.equal(lookups, 2);
   assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
-  assert.equal(lookups, 2, 'resolved lookup should be cached');
+  assert.equal(checks, 2, 'successful HTTPS check should be cached');
+  now += 1001;
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), true, 'stale success keeps redirecting while rechecking');
+  await redirects.ready();
+  assert.equal(checks, 3);
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
   assert.equal(await redirects('www.sstarkindustries.com'), true);
   assert.equal(await redirects('sstarkindustries.com'), false);
   assert.equal(await redirects('notonrender.com'), false);
 
-  const off = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'off', lookup: async () => ({}) });
+  const off = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'off', fetchPage: async () => { throw new Error('offline'); } });
   assert.equal(await off('jarvis-o2lv.onrender.com'), false);
-  const on = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'on', lookup: async () => { throw new Error('offline'); } });
+  const on = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'on', fetchPage: async () => { throw new Error('offline'); } });
   assert.equal(await on('jarvis-o2lv.onrender.com'), true);
+});
+
+test('auto mode refuses to redirect on certificate errors, error pages and non-JARVIS pages', async () => {
+  const jarvisHtml = '<!DOCTYPE html><html><head><meta name="helix-build" content="jarvis-1.0.0-stark34-" /><title>JARVIS &mdash; AI console</title></head></html>';
+  const badPages = [
+    async () => { throw new Error('certificate has expired'); },
+    async () => new Response('Bad Gateway', { status: 502, headers: { 'content-type': 'text/html' } }),
+    async () => new Response('<html><title>Other site</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+    async () => new Response(jarvisHtml, { status: 200, headers: { 'content-type': 'application/json' } }),
+    async () => new Response('', { status: 301, headers: { location: 'https://example.com/' } }),
+  ];
+  for (const fetchPage of badPages) {
+    let checks = 0;
+    const redirects = createHostRedirector({
+      publicUrl: 'https://sstarkindustries.com',
+      mode: 'auto',
+      fetchPage: async (...args) => {
+        checks += 1;
+        return fetchPage(...args);
+      },
+      now: () => 1000,
+    });
+    assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+    await redirects.ready();
+    assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+    assert.equal(checks, 1, 'bad page must not mark redirect ready');
+  }
+  let httpChecks = 0;
+  const httpOnly = createHostRedirector({
+    publicUrl: 'http://sstarkindustries.com',
+    mode: 'auto',
+    fetchPage: async () => {
+      httpChecks += 1;
+      return new Response(jarvisHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+    },
+  });
+  assert.equal(await httpOnly('jarvis-o2lv.onrender.com'), false, 'non-HTTPS public URL must not satisfy auto redirect');
+  await httpOnly.ready();
+  assert.equal(httpChecks, 0, 'non-HTTPS public URL must not be probed');
+});
+
+test('auto mode serves onrender immediately and hard-times a stalled page check', async () => {
+  let now = 1000;
+  let checks = 0;
+  let release;
+  const redirects = createHostRedirector({
+    publicUrl: 'https://sstarkindustries.com',
+    mode: 'auto',
+    fetchPage: () => {
+      checks += 1;
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    },
+    now: () => now,
+    timeoutMs: 80,
+    missTtlMs: 100,
+    okTtlMs: 1000,
+  });
+  const started = Date.now();
+  const first = await Promise.race([
+    redirects('jarvis-o2lv.onrender.com'),
+    new Promise((resolve) => setTimeout(() => resolve('blocked'), 30)),
+  ]);
+  assert.equal(first, false, 'onrender requests must not wait for the page check');
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+  assert.equal(checks, 1, 'in-flight check should be reused');
+  await Promise.race([
+    redirects.ready(),
+    new Promise((resolve) => setTimeout(() => resolve('hung'), 1000)),
+  ]);
+  assert.ok(Date.now() - started < 1000, 'stalled page check must settle at the timeout');
+  now += 101;
+  assert.equal(await redirects('jarvis-o2lv.onrender.com'), false);
+  assert.equal(checks, 2, 'next request after failure cache retries the check');
+  release?.(new Response('', { status: 500 }));
+  await redirects.ready();
 });
 
 test('disabling a tool updates health, tools, and the self-model', async () => {
