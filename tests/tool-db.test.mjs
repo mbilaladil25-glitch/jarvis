@@ -170,10 +170,18 @@ test('health, tool database, and self-model start in sync', async () => {
   assert.ok(!JSON.stringify(self.json).includes(TMP), 'self snapshot leaked a local path');
 });
 
-test('page visits on www and the legacy Render host redirect to the public URL', async () => {
-  const legacyRoot = await requestHost('/', 'jarvis-o2lv.onrender.com');
+test('page visits on www and any onrender.com host redirect to the public URL', async () => {
+  const newRenderRoot = await requestHost('/', 'stark-industries.onrender.com');
+  assert.equal(newRenderRoot.status, 301);
+  assert.equal(newRenderRoot.location, 'https://stark-industries.com/');
+
+  const legacyRoot = await requestHost('/?utm=old', 'jarvis-o2lv.onrender.com');
   assert.equal(legacyRoot.status, 301);
-  assert.equal(legacyRoot.location, 'https://stark-industries.com/');
+  assert.equal(legacyRoot.location, 'https://stark-industries.com/?utm=old');
+
+  const previewPage = await requestHost('/install/', 'jarvis-preview-abc.onrender.com');
+  assert.equal(previewPage.status, 301);
+  assert.equal(previewPage.location, 'https://stark-industries.com/install/');
 
   const wwwPage = await requestHost('/install/?x=1', 'www.stark-industries.com');
   assert.equal(wwwPage.status, 301);
@@ -182,7 +190,11 @@ test('page visits on www and the legacy Render host redirect to the public URL',
   const apex = await requestHost('/', 'stark-industries.com');
   assert.equal(apex.status, 200);
 
-  const api = await requestHost('/api/health', 'jarvis-o2lv.onrender.com');
+  const lookalike = await requestHost('/', 'notonrender.com');
+  assert.equal(lookalike.status, 200);
+  assert.equal(lookalike.location, '');
+
+  const api = await requestHost('/api/health', 'stark-industries.onrender.com');
   assert.equal(api.status, 200);
   assert.equal(api.location, '');
 
@@ -193,6 +205,25 @@ test('page visits on www and the legacy Render host redirect to the public URL',
   const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.stark-industries.com');
   assert.equal(wellKnown.status, 200);
   assert.equal(wellKnown.location, '');
+});
+
+test('pages declare stark-industries.com as the canonical URL', () => {
+  const pages = [
+    ['index.html', 'https://stark-industries.com/', true],
+    ['helix.html', 'https://stark-industries.com/', true],
+    ['install/index.html', 'https://stark-industries.com/install/', false],
+    ['pc-phone.html', 'https://stark-industries.com/pc-phone.html', false],
+    ['pcstream.html', 'https://stark-industries.com/pcstream.html', false],
+  ];
+  for (const [file, canonical, hasOgUrl] of pages) {
+    const html = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
+    assert.ok(html.includes(`<link rel="canonical" href="${canonical}" />`), `${file} has no canonical link`);
+    if (hasOgUrl) assert.ok(html.includes('<meta property="og:url" content="https://stark-industries.com/" />'), `${file} has a non-canonical og:url`);
+    assert.ok(!html.includes('onrender.com'), `${file} mentions onrender.com`);
+  }
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'keep-alive.yml'), 'utf8');
+  assert.ok(workflow.includes('https://stark-industries.com/api/health'));
+  assert.ok(!workflow.includes('onrender.com'), 'keep-alive workflow still pings an onrender.com URL');
 });
 
 test('disabling a tool updates health, tools, and the self-model', async () => {

@@ -43,9 +43,14 @@ const PUBLIC_HOST = (() => {
   }
 })();
 
-// Page requests on the legacy Render host and on www go to the canonical public URL.
-const REDIRECT_HOSTS = new Set(['jarvis-o2lv.onrender.com']);
+// Page requests on www or any onrender.com host go to the canonical public URL.
+const REDIRECT_HOSTS = new Set();
 if (PUBLIC_HOST && !PUBLIC_HOST.startsWith('www.')) REDIRECT_HOSTS.add(`www.${PUBLIC_HOST}`);
+function shouldRedirectHost(host) {
+  if (!PUBLIC_HOST || !host || host === PUBLIC_HOST) return false;
+  if (REDIRECT_HOSTS.has(host)) return true;
+  return host === 'onrender.com' || host.endsWith('.onrender.com');
+}
 
 function cacheControl(rel) {
   if (rel === 'sw.js' || rel === 'build.json' || rel === 'version.json' || rel === 'index.html' || rel === 'helix.html') {
@@ -123,10 +128,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const host = String(req.headers.host || '').trim().toLowerCase().replace(/:\d+$/, '');
+  const host = String(req.headers.host || '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
   const isPage = rawPath === '/' || rawPath.endsWith('.html') || !path.extname(rawPath);
   if (
-    PUBLIC_HOST && REDIRECT_HOSTS.has(host) && isPage
+    shouldRedirectHost(host) && isPage
     && !pathname.startsWith('/api') && !pathname.startsWith('/.well-known/')
     && (req.method === 'GET' || req.method === 'HEAD')
   ) {

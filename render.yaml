@@ -9,6 +9,9 @@ services:
     domains:
       - stark-industries.com
       - www.stark-industries.com
+    # After stark-industries.com verifies in Render, disable the onrender.com
+    # subdomain in Settings -> Custom Domains (or uncomment the line below).
+    # renderSubdomainPolicy: disabled
     envVars:
       - key: JARVIS_UPSTREAM
         value: https://helix-console.pages.dev/api
