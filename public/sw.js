@@ -1,5 +1,5 @@
 // JARVIS service worker — app-shell caching + offline support.
-const VERSION = 'jarvis-1.0.0-stark36-';
+const VERSION = 'jarvis-1.0.0-stark39-';
 const SHELL = `helix-shell-${VERSION}`;
 const RUNTIME = `helix-runtime-${VERSION}`;
 const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];

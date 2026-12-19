@@ -251,6 +251,12 @@ test('dashboard assets are linked and share the same cache version across shell 
   }
   const css = fs.readFileSync(path.join(pub, 'dashboard-black.css'), 'utf8');
   assert.ok(css.includes('.dash-black') && css.includes('background: #000'), 'dashboard stylesheet has no black dashboard rules');
+  assert.match(css, /(^|\n)\.hud-win\s*\{/, 'black window styles are missing for other tabs');
+  assert.ok(!css.includes('.hud-win:has(.dash-black)'), 'black window styles should not be scoped to the dashboard only');
+  for (const surface of ['.bg-card', '.bg-secondary', '.bg-background', '.bg-accent', '[class*="bg-[#10141a]"]', '[class*="bg-[#0d1117]"]', '.lx-card', '.hmk-pick', '.radar-interface']) {
+    assert.ok(css.includes(surface), `black tab styles are missing ${surface}`);
+  }
+  assert.ok(css.includes('button.bg-secondary') && css.includes('border: 1px solid rgba(255, 255, 255, 0.16) !important'), 'black tab buttons need a visible edge');
   const dashboard = fs.readFileSync(path.join(pub, 'DashboardModal-0a3dec7ca.js'), 'utf8');
   for (const label of ['Overview', 'System', 'Activity', 'Actions', 'New chat', 'Settings']) {
     assert.ok(dashboard.includes(label), `DashboardModal is missing ${label}`);

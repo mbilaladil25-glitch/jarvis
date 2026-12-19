@@ -1,5 +1,5 @@
-/* JARVIS dashboard — pure black interior, tabbed control deck. */
-.hud-win:has(.dash-black) {
+/* JARVIS — pure black interior for every tab and floating window. */
+.hud-win {
   --edge: rgba(157, 220, 255, 0.55);
   background: #000 !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
@@ -9,12 +9,12 @@
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.12)) drop-shadow(0 30px 60px rgba(0, 0, 0, 0.92));
 }
 
-.hud-win:has(.dash-black) .hud-win-bar {
+.hud-win .hud-win-bar {
   background: #000;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-.hud-win:has(.dash-black) .hud-win-title {
+.hud-win .hud-win-title {
   background: #000;
   color: #f2fbff;
   border: 1px solid rgba(157, 220, 255, 0.45);
@@ -22,46 +22,213 @@
   box-shadow: 0 0 14px rgba(157, 220, 255, 0.08);
 }
 
-.hud-win:has(.dash-black) .hud-win-tag,
-.hud-win:has(.dash-black) .hud-win-clock {
+.hud-win .hud-win-tag,
+.hud-win .hud-win-clock {
   background: #000;
   border-color: rgba(255, 255, 255, 0.16);
   color: rgba(210, 235, 250, 0.72);
 }
 
-.hud-win:has(.dash-black) .hud-win-live {
+.hud-win .hud-win-live {
   background: #000;
   border-color: rgba(255, 255, 255, 0.16);
   color: rgba(210, 235, 250, 0.65);
 }
 
-.hud-win:has(.dash-black) .hud-win-body {
+.hud-win .hud-win-body {
   background: #000;
+  color: #e8f2fa;
+  color-scheme: dark;
 }
 
-.hud-win:has(.dash-black) .hud-win-foot {
+.hud-win .hud-win-foot {
   background: #000;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: rgba(190, 214, 230, 0.45);
 }
 
-.hud-win:has(.dash-black) .hud-win-foot > :first-child {
+.hud-win .hud-win-foot > :first-child {
   color: rgba(190, 214, 230, 0.5);
 }
 
-.hud-win:has(.dash-black) .hud-win-btn {
+.hud-win .hud-win-btn {
   color: rgba(220, 238, 250, 0.6);
 }
 
-.hud-win:has(.dash-black) .hud-win-btn:hover {
+.hud-win .hud-win-btn:hover {
   color: #fff;
   border-color: rgba(157, 220, 255, 0.45);
 }
 
-.hud-win:has(.dash-black) .hud-win-x:hover {
+.hud-win .hud-win-x:hover {
   color: #fff;
   background: rgba(255, 45, 85, 0.16);
   border-color: rgba(255, 45, 85, 0.65);
+}
+
+/* Shared black surfaces for the standard tabs (Settings, Notes, Reminders, Apps, etc.). */
+.hud-win .hud-win-body .bg-card,
+.hud-win .hud-win-body .bg-secondary,
+.hud-win .hud-win-body .bg-background,
+.hud-win .hud-win-body .bg-background\/30,
+.hud-win .hud-win-body .bg-background\/40,
+.hud-win .hud-win-body .bg-background\/60,
+.hud-win .hud-win-body .bg-background\/70,
+.hud-win .hud-win-body .bg-background\/80,
+.hud-win .hud-win-body .bg-background\/95,
+.hud-win .hud-win-body .bg-accent,
+.hud-win .hud-win-body .bg-muted,
+.hud-win .hud-win-body .bg-popover,
+.hud-win .hud-win-body .hover\:bg-accent:hover,
+.hud-win .hud-win-body .hover\:bg-card:hover,
+.hud-win .hud-win-body .hover\:bg-secondary:hover,
+.hud-win .hud-win-body .hover\:bg-background:hover {
+  background-color: #000 !important;
+}
+
+.hud-win .hud-win-body .bg-border {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.hud-win .hud-win-body input:not([type="checkbox"]):not([type="radio"]),
+.hud-win .hud-win-body select,
+.hud-win .hud-win-body textarea {
+  background-color: #000 !important;
+  color: #f2f8ff;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.hud-win .hud-win-body input:not([type="checkbox"]):not([type="radio"]):focus,
+.hud-win .hud-win-body select:focus,
+.hud-win .hud-win-body textarea:focus {
+  border-color: rgba(157, 220, 255, 0.55) !important;
+  outline: none;
+}
+
+.hud-win .hud-win-body select option {
+  background-color: #000;
+  color: #f2f8ff;
+}
+
+.hud-win .hud-win-body input::placeholder,
+.hud-win .hud-win-body textarea::placeholder {
+  color: #7d91a2;
+}
+
+/* Black base surfaces in custom tabs that use their own CSS classes. */
+.hud-win .hud-win-body .f1-win,
+.hud-win .hud-win-body .f1-win-frame,
+.hud-win .hud-win-body .f1-win-bar,
+.hud-win .hud-win-body .hmk,
+.hud-win .hud-win-body .hmk-input,
+.hud-win .hud-win-body .hmk-select,
+.hud-win .hud-win-body .hmk-budget,
+.hud-win .hud-win-body .hmk-samples button,
+.hud-win .hud-win-body .hmk-stat,
+.hud-win .hud-win-body .hmk-filter button,
+.hud-win .hud-win-body .hmk-sort select,
+.hud-win .hud-win-body .hmk-thumb,
+.hud-win .hud-win-body .hmk-more,
+.hud-win .hud-win-body .hmk-pick,
+.hud-win .hud-win-body .hmk-pick.alt,
+.hud-win .hud-win-body .lx-input {
+  background: #000 !important;
+}
+
+.hud-win .hud-win-body .lx-card {
+  background: #000 !important;
+  border-color: rgba(157, 220, 255, 0.38);
+  box-shadow: none;
+}
+
+.hud-win .hud-win-body .lx-card::after {
+  background: none;
+}
+
+.hud-win .hud-win-body .lx-chip {
+  background: #000 !important;
+  border-color: rgba(157, 220, 255, 0.45);
+  color: #cfefff;
+}
+
+.hud-win .hud-win-body .lx-chip:hover {
+  background: rgba(157, 220, 255, 0.16) !important;
+  color: #fff;
+  border-color: rgba(157, 220, 255, 0.65);
+}
+
+/* Dark neutral arbitrary backgrounds used across the other tabs become pure black. */
+.hud-win .hud-win-body [class*="bg-[#10141a]"],
+.hud-win .hud-win-body [class*="bg-[#0a1018]"],
+.hud-win .hud-win-body [class*="bg-[#0d1117]"],
+.hud-win .hud-win-body [class*="bg-[#080808]"],
+.hud-win .hud-win-body [class*="bg-[#070c13]"],
+.hud-win .hud-win-body [class*="bg-[#0b0e12]"],
+.hud-win .hud-win-body [class*="bg-[#11161d]"],
+.hud-win .hud-win-body [class*="bg-[#0d0d0d]"],
+.hud-win .hud-win-body [class*="bg-[#0b0f14]"],
+.hud-win .hud-win-body [class*="bg-[#090c10]"],
+.hud-win .hud-win-body [class*="bg-[#111820]"],
+.hud-win .hud-win-body [class*="bg-[#161c24]"],
+.hud-win .hud-win-body [class*="bg-[#141b24]"],
+.hud-win .hud-win-body [class*="bg-[#0b0b0b]"],
+.hud-win .hud-win-body [class*="bg-[#060b12]"] {
+  background-color: #000 !important;
+}
+
+.hud-win .hud-win-body .file\:bg-\[\#21262d\]::file-selector-button {
+  background-color: #000 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f2f8ff;
+}
+
+/* Keep invisible black buttons readable with a thin edge. */
+.hud-win .hud-win-body button.bg-secondary,
+.hud-win .hud-win-body button.bg-accent,
+.hud-win .hud-win-body button.bg-background,
+.hud-win .hud-win-body button[class*="bg-[#10141a]"],
+.hud-win .hud-win-body button[class*="bg-[#0a1018]"],
+.hud-win .hud-win-body button[class*="bg-[#0d1117]"],
+.hud-win .hud-win-body button[class*="bg-[#080808]"],
+.hud-win .hud-win-body button[class*="bg-[#070c13]"],
+.hud-win .hud-win-body button[class*="bg-[#0b0e12]"],
+.hud-win .hud-win-body button[class*="bg-[#11161d]"],
+.hud-win .hud-win-body button[class*="bg-[#0d0d0d]"],
+.hud-win .hud-win-body button[class*="bg-[#0b0f14]"],
+.hud-win .hud-win-body button[class*="bg-[#090c10]"],
+.hud-win .hud-win-body button[class*="bg-[#111820]"],
+.hud-win .hud-win-body button[class*="bg-[#21262d]"],
+.hud-win .hud-win-body button[class*="bg-[#161c24]"],
+.hud-win .hud-win-body button[class*="bg-[#141b24]"],
+.hud-win .hud-win-body button[class*="bg-[#0b0b0b]"],
+.hud-win .hud-win-body button[class*="bg-[#060b12]"] {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.hud-win .hud-win-body button.bg-secondary:hover,
+.hud-win .hud-win-body button.bg-accent:hover,
+.hud-win .hud-win-body button.bg-background:hover {
+  border-color: rgba(157, 220, 255, 0.42) !important;
+  color: #fff;
+}
+
+/* Flight Radar keeps its green radar lines but gets a pure black base. */
+.hud-win .radar-interface {
+  background: #000 !important;
+}
+
+.hud-win .main-radar {
+  background: radial-gradient(circle, rgba(212, 212, 212, 0.04) 0 1px, transparent 2px) 0 0 / 13px 13px, #000 !important;
+  box-shadow: inset 0 0 80px rgba(157, 220, 255, 0.05), 0 0 70px rgba(0, 0, 0, 0.25);
+}
+
+.hud-win .contact-data {
+  background: rgba(0, 0, 0, 0.88);
+}
+
+.hud-win .zoom-controls button,
+.hud-win .control-strip button {
+  background: #000;
 }
 
 .dash-black {
