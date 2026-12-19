@@ -18,8 +18,8 @@ import {
   listReminders, addReminder, completeReminder, deleteReminder, takeDueReminders,
   listMemories, addMemory, removeMemory, clearMemories,
 } from './personal.js';
-import { localAdapterInfo } from './local-adapter.js';
-import { voiceStatus, transcribeSamples, VoiceError } from './voice.js';
+import { localAdapterInfo, checkLocalAdapterInfo } from './local-adapter.js';
+import { voiceStatus, checkVoiceStatus, transcribeSamples, VoiceError } from './voice.js';
 import { readTimezone } from './persona.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -57,9 +57,10 @@ function crossOriginRequest(req) {
   }
 }
 
-function healthBody() {
+async function healthBody() {
   const toolState = toolOverview();
   const pc = pcControlInfo();
+  await Promise.all([checkVoiceStatus(), checkLocalAdapterInfo()]);
   const voice = voiceStatus();
   const adapter = localAdapterInfo();
   const capabilities = [...CAPABILITIES].filter((name) => {
@@ -385,7 +386,7 @@ export async function handleApi(req, res, pathname) {
 
   if (route === '' || route === 'health') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
-    sendJson(res, 200, healthBody());
+    sendJson(res, 200, await healthBody());
     return;
   }
 
@@ -471,6 +472,7 @@ export async function handleApi(req, res, pathname) {
 
   if (route === 'self') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    await Promise.all([checkVoiceStatus(), checkLocalAdapterInfo()]);
     sendJson(res, 200, getSelfSnapshot({ personalAllowed: personalAllowed(req) }));
     return;
   }
@@ -487,7 +489,7 @@ export async function handleApi(req, res, pathname) {
 
   if (route === 'voice/status') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
-    sendJson(res, 200, { ok: true, ...voiceStatus() });
+    sendJson(res, 200, { ok: true, ...(await checkVoiceStatus()) });
     return;
   }
 

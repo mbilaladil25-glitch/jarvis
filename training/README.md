@@ -111,7 +111,7 @@ To roll back manually, close any process using the adapter, remove or rename `ac
 
 ## Serve the active adapter (`jarvis_serve.py`)
 
-`jarvis_serve.py` is a small OpenAI-compatible server (Python standard library only) that loads the base model and the active QLoRA adapter. The JARVIS server starts it automatically on a free loopback port when `training/adapters/active/` holds `adapter_config.json` and `adapter_model.safetensors` (or `adapter_model.bin`). That Python (`JARVIS_PYTHON` or `training/.venv`) needs `torch`, `transformers`, `peft` and `accelerate`; 4-bit loading on a CUDA GPU also needs `bitsandbytes`. On CPU it loads in float32.
+`jarvis_serve.py` is a small OpenAI-compatible server (Python standard library only) that loads the base model and the active QLoRA adapter. The JARVIS server starts it automatically on a free loopback port when `training/adapters/active/` holds `adapter_config.json` and `adapter_model.safetensors` (or `adapter_model.bin`). That Python (`JARVIS_PYTHON` or `training/.venv`) needs `torch`, `transformers`, `peft`, `accelerate` and `safetensors`. JARVIS checks that Python can import these packages before it reports the adapter as available or starts the sidecar. It loads the base model in `bfloat16` or `float16` on CUDA when available and in `float32` on CPU.
 
 ```bash
 python training/jarvis_serve.py --adapter training/adapters/active --host 127.0.0.1 --port 8010
@@ -129,7 +129,7 @@ pip install faster-whisper
 python training/voice_transcribe.py --host 127.0.0.1 --port 8011 --model base.en
 ```
 
-Routes: `GET /health` and `POST /transcribe?fast=1` with a 16 kHz mono 16-bit WAV body; the reply is `{ "ok": true, "text": "..." }`. The first run downloads the model from Hugging Face. The Node server starts this script on the first `/api/voice/transcribe` request when the script and Python are present. `JARVIS_VOICE=off` turns it off and `JARVIS_VOICE_MODEL` changes the model.
+Routes: `GET /health` and `POST /transcribe?fast=1` with a 16 kHz mono 16-bit WAV body; the reply is `{ "ok": true, "text": "..." }`. The first run downloads the model from Hugging Face. The Node server starts this script on the first `/api/voice/transcribe` request when the script and Python are present and Python can import `faster_whisper`. `JARVIS_VOICE=off` turns it off and `JARVIS_VOICE_MODEL` changes the model.
 
 ## Useful flags for a 4 GB GPU
 

@@ -85,7 +85,7 @@ When a reminder comes due, the next chat turn mentions it briefly and marks it d
 
 `public/hands-free.js` adds a **Voice off / Voice on** button on every page. Turn it on, allow the microphone, then say **"Jarvis"** and your command. The browser speech recognizer (`SpeechRecognition` / `webkitSpeechRecognition`) listens continuously, ignores audio while JARVIS is speaking, and types the command into the chat box. Commands go through the same server chat and tool loop as typed text. If the console's own Spoken replies voice does not start, the hands-free script speaks the settled reply itself. Browsers without speech recognition keep the button off.
 
-Push-to-talk speech-to-text now runs on the local computer through `training/voice_transcribe.py` (faster-whisper, model `base.en` by default). The browser posts 16 kHz mono samples to `POST /api/voice/transcribe` as `{ "samples": [...], "fast": true }` and gets `{ "ok": true, "text": "..." }`. The server starts the sidecar on the first request and waits for it; `GET /api/voice/status` reports whether local transcription is available. Hosted servers report voice transcription as unavailable and keep browser voice.
+Push-to-talk speech-to-text now runs on the local computer through `training/voice_transcribe.py` (faster-whisper, model `base.en` by default). The browser posts 16 kHz mono samples to `POST /api/voice/transcribe` as `{ "samples": [...], "fast": true }` and gets `{ "ok": true, "text": "..." }`. The server starts the sidecar on the first request and waits for it; `GET /api/voice/status` reports whether local transcription is available. Voice is reported as available only when Python can import `faster_whisper`; the server caches that check and refreshes it in the background. Hosted servers report voice transcription as unavailable and keep browser voice.
 
 ### Tool handling database
 
@@ -260,7 +260,7 @@ This step needs a CUDA GPU and the optional packages in `training/requirements.t
 
 `training/jarvis_serve.py` is a small OpenAI-compatible server that loads the base model with the active QLoRA adapter. When `training/adapters/active/` holds the adapter weights, `server/local-adapter.js` starts the sidecar on a free loopback port (Python from `JARVIS_PYTHON` or `training/.venv`) and adds `local-adapter` as the first route in the provider chain. If it is still loading, fails, or is not installed, chat falls back to the normal providers. Hosted servers skip it. Set `JARVIS_LOCAL_ADAPTER=off` to disable loading, or `JARVIS_ADAPTER_URL=http://127.0.0.1:8010` to use an adapter server you started yourself. `GET /api/self` shows `learning.adapterLoadedByServer` and `learning.localAdapter`.
 
-The sidecar needs `torch`, `transformers`, `peft` and `accelerate` in that Python (plus `bitsandbytes` for 4-bit loading on a CUDA GPU). It loads the base model in 4-bit on CUDA when available and in float32 on CPU.
+The sidecar needs `torch`, `transformers`, `peft`, `accelerate` and `safetensors` in that Python. The server checks that Python can import those packages before it reports the local adapter as available in `/api/health` and `/api/self` or starts the sidecar. The sidecar loads the base model in `bfloat16` or `float16` on CUDA when available and in `float32` on CPU.
 
 ## Configuration
 

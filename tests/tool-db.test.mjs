@@ -27,6 +27,11 @@ fs.writeFileSync(path.join(trainingDir, 'adapters', 'active', 'jarvis_adapter.js
   dataset: { train: 7, test: 2 },
   evaluation: { passed: true, loss_gain: 0.5, f1_delta: 0.4 },
 }));
+// Sidecar scripts and weights are present, but JARVIS_PYTHON below points at Node, which cannot import Python packages.
+fs.copyFileSync(path.join(ROOT, 'training', 'voice_transcribe.py'), path.join(trainingDir, 'voice_transcribe.py'));
+fs.copyFileSync(path.join(ROOT, 'training', 'jarvis_serve.py'), path.join(trainingDir, 'jarvis_serve.py'));
+fs.writeFileSync(path.join(trainingDir, 'adapters', 'active', 'adapter_config.json'), '{}\n');
+fs.writeFileSync(path.join(trainingDir, 'adapters', 'active', 'adapter_model.safetensors'), 'placeholder\n');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fake = { requests: [] };
@@ -112,6 +117,7 @@ const child = spawn(process.execPath, ['server/index.js'], {
     RENDER_REGION: '',
     JARVIS_DATA_DIR: dataDir,
     JARVIS_TRAINING_DIR: trainingDir,
+    JARVIS_PYTHON: process.execPath,
     JARVIS_JOURNAL: 'on',
     JARVIS_JOURNAL_TOKEN: 'test-token-123',
     JARVIS_TOOL_DB: 'on',
@@ -201,6 +207,32 @@ test('health, tool database, and self-model start in sync', async () => {
   assert.ok(self.json.capabilities.includes('tool-db'));
   assert.ok(self.json.capabilities.includes('journal'));
   assert.ok(!JSON.stringify(self.json).includes(TMP), 'self snapshot leaked a local path');
+});
+
+test('voice and the local adapter stay unavailable when Python cannot import their packages', async () => {
+  const health = await api('/api/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.json.voice, false);
+  assert.equal(health.json.localAdapter, false);
+  assert.ok(!health.json.capabilities.includes('voice'));
+  assert.ok(!health.json.routes.includes('local-adapter'));
+
+  const self = await api('/api/self');
+  assert.equal(self.status, 200);
+  assert.equal(self.json.learning.localAdapter.available, false);
+  assert.equal(self.json.learning.localAdapter.running, false);
+  assert.equal(self.json.learning.adapterLoadedByServer, false);
+  assert.ok(!self.json.capabilities.includes('voice'));
+
+  const voice = await api('/api/voice/status');
+  assert.equal(voice.status, 200);
+  assert.equal(voice.json.available, false);
+  assert.equal(voice.json.running, false);
+  assert.match(voice.json.reason, /Python cannot import faster-whisper/);
+
+  const samples = Array.from({ length: 6000 }, () => 0.01);
+  const tx = await api('/api/voice/transcribe', { method: 'POST', body: { samples } });
+  assert.equal(tx.status, 503);
 });
 
 test('JARVIS_ONRENDER_REDIRECT=off keeps onrender hosts serving JARVIS while www redirects to the public URL', async () => {

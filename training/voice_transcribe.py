@@ -17,6 +17,7 @@ import json
 import sys
 import threading
 import time
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -34,6 +35,23 @@ def log(message: str) -> None:
     print(f"[voice] {message}", file=sys.stderr, flush=True)
 
 
+def silent_wav(seconds: float = 0.2) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"\x00\x00" * int(16000 * seconds))
+    return out.getvalue()
+
+
+def warm_up(model: Any) -> None:
+    # Run one tiny decode so a broken CUDA runtime fails at load time, not on the first request.
+    segments, _info = model.transcribe(io.BytesIO(silent_wav()), language="en", beam_size=1, vad_filter=False)
+    for _segment in segments:
+        pass
+
+
 def load_model(name: str, device: str, compute_type: str) -> tuple[Any, str, str]:
     from faster_whisper import WhisperModel  # imported here so /health errors are clear
 
@@ -46,14 +64,16 @@ def load_model(name: str, device: str, compute_type: str) -> tuple[Any, str, str
         device = "cpu"
     if compute_type == "auto":
         compute_type = "float16" if device == "cuda" else "int8"
-    try:
-        model = WhisperModel(name, device=device, compute_type=compute_type)
-        return model, device, compute_type
-    except Exception as exc:
-        if device == "cuda":
-            log(f"CUDA load failed ({exc}); falling back to CPU")
+    if device == "cuda":
+        try:
+            model = WhisperModel(name, device=device, compute_type=compute_type)
+            warm_up(model)
+            return model, device, compute_type
+        except Exception as exc:
+            log(f"CUDA is not usable ({exc}); falling back to CPU")
             return WhisperModel(name, device="cpu", compute_type="int8"), "cpu", "int8"
-        raise
+    model = WhisperModel(name, device=device, compute_type=compute_type)
+    return model, device, compute_type
 
 
 def transcribe(wav_bytes: bytes, fast: bool) -> dict[str, Any]:

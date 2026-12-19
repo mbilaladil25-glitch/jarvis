@@ -3,6 +3,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { TRAINING_DIR, VOICE_ENABLED, VOICE_MODEL } from './config.js';
+import { checkPythonImports, findPython, importFailureText, peekPythonImports } from './py-probe.js';
 
 // Push-to-talk speech-to-text on the local computer. The browser records 16 kHz
 // mono samples and posts them to /api/voice/transcribe. This module pipes the
@@ -14,6 +15,7 @@ const SAMPLE_RATE = 16000;
 const MIN_SAMPLES = Math.round(SAMPLE_RATE * 0.35);
 const MAX_SAMPLES = SAMPLE_RATE * 60;
 const SCRIPT = path.join(TRAINING_DIR, 'voice_transcribe.py');
+const VOICE_MODULES = ['faster_whisper'];
 
 let state = 'idle'; // idle | starting | running | failed | off
 let child = null;
@@ -35,32 +37,6 @@ export class VoiceError extends Error {
   }
 }
 
-function pythonCandidates() {
-  const list = [];
-  if (process.env.JARVIS_PYTHON) list.push(process.env.JARVIS_PYTHON);
-  if (process.platform === 'win32') {
-    list.push(path.join(TRAINING_DIR, '.venv', 'Scripts', 'python.exe'));
-    list.push('python');
-  } else {
-    list.push(path.join(TRAINING_DIR, '.venv', 'bin', 'python'));
-    list.push('python3');
-  }
-  return list;
-}
-
-function findPython() {
-  for (const candidate of pythonCandidates()) {
-    if (path.isAbsolute(candidate) || candidate.includes(path.sep) || candidate.includes('/')) {
-      try {
-        if (fs.statSync(candidate).isFile()) return candidate;
-      } catch {}
-    } else {
-      return candidate;
-    }
-  }
-  return '';
-}
-
 function freePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -78,20 +54,28 @@ function hostedReason() {
   return 'local voice transcription is not available on hosted servers';
 }
 
+function voiceScript() {
+  if (!VOICE_ENABLED) return { blocked: 'voice input is switched off', python: '' };
+  if (IS_HOSTED) return { blocked: hostedReason(), python: '' };
+  if (!fs.existsSync(SCRIPT)) return { blocked: 'the voice service script is missing', python: '' };
+  const python = findPython();
+  if (!python) return { blocked: 'no Python runtime was found', python: '' };
+  return { blocked: '', python };
+}
+
 export function voiceStatus() {
   let detail = reason;
   let available = false;
-  if (!VOICE_ENABLED) {
-    detail = 'voice input is switched off';
-  } else if (IS_HOSTED) {
-    detail = hostedReason();
-  } else if (!fs.existsSync(SCRIPT)) {
-    detail = 'the voice service script is missing';
-  } else if (!findPython()) {
-    detail = 'no Python runtime was found';
+  const setup = voiceScript();
+  if (setup.blocked) {
+    detail = setup.blocked;
   } else {
-    available = true;
-    if (!detail) detail = '';
+    const probe = peekPythonImports(setup.python, VOICE_MODULES);
+    if (probe?.ok) {
+      available = true;
+    } else {
+      detail = importFailureText(probe, 'faster-whisper');
+    }
   }
   return {
     enabled: VOICE_ENABLED && !IS_HOSTED,
@@ -101,6 +85,13 @@ export function voiceStatus() {
     model: VOICE_MODEL,
     reason: state === 'running' ? '' : detail,
   };
+}
+
+// Waits for the Python import check, then returns voiceStatus().
+export async function checkVoiceStatus() {
+  const setup = voiceScript();
+  if (setup.python) await checkPythonImports(setup.python, VOICE_MODULES);
+  return voiceStatus();
 }
 
 async function healthy(url) {
@@ -113,10 +104,14 @@ async function healthy(url) {
 }
 
 async function ensureVoice() {
-  if (!voiceStatus().available) {
-    throw new VoiceError('Voice input needs the local JARVIS server on your computer. Type your message instead.', 503);
-  }
   if (state === 'running' && baseUrl) return baseUrl;
+  const status = await checkVoiceStatus();
+  if (!status.available) {
+    const message = status.enabled
+      ? 'The local voice service is not ready. Check that faster-whisper is installed for Python.'
+      : 'Voice input needs the local JARVIS server on your computer. Type your message instead.';
+    throw new VoiceError(message, 503);
+  }
   if (!startPromise) {
     state = 'starting';
     reason = '';

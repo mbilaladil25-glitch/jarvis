@@ -8,7 +8,7 @@ import { handleApi } from './api.js';
 import { closeJournal } from './journal.js';
 import { closeToolDb } from './tool-db.js';
 import { closePersonal } from './personal.js';
-import { ensureLocalAdapter, localAdapterInfo, stopLocalAdapter } from './local-adapter.js';
+import { ensureLocalAdapter, stopLocalAdapter } from './local-adapter.js';
 import { closeVoice } from './voice.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -164,10 +164,8 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`JARVIS ${VERSION} listening on http://0.0.0.0:${PORT}`);
-  // Load the promoted local adapter in the background when its files are present.
-  if (localAdapterInfo().available) {
-    ensureLocalAdapter().catch((err) => console.warn(`[jarvis] local adapter startup: ${err?.message || err}`));
-  }
+  // Load the promoted local adapter in the background when its files are present and Python has the packages.
+  ensureLocalAdapter().catch((err) => console.warn(`[jarvis] local adapter startup: ${err?.message || err}`));
 });
 
 function shutdown() {

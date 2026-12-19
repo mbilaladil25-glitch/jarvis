@@ -3,6 +3,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ADAPTER_URL, LOCAL_ADAPTER_MODE, TRAINING_DIR } from './config.js';
+import { checkPythonImports, findPython, importFailureText, peekPythonImports } from './py-probe.js';
 
 // Loads the promoted local QLoRA adapter as an OpenAI-compatible model route.
 // The adapter runs in a local Python sidecar (training/jarvis_serve.py) on the
@@ -15,6 +16,7 @@ const MANIFEST = path.join(ACTIVE_DIR, 'jarvis_adapter.json');
 const ADAPTER_CONFIG = path.join(ACTIVE_DIR, 'adapter_config.json');
 const ADAPTER_WEIGHTS = ['adapter_model.safetensors', 'adapter_model.bin'];
 const SERVE_SCRIPT = path.join(TRAINING_DIR, 'jarvis_serve.py');
+const ADAPTER_MODULES = ['peft', 'accelerate', 'torch', 'transformers', 'safetensors'];
 
 let state = 'idle'; // idle | starting | running | failed | off
 let child = null;
@@ -50,32 +52,6 @@ function hasWeights() {
   }
 }
 
-function pythonCandidates() {
-  const list = [];
-  if (process.env.JARVIS_PYTHON) list.push(process.env.JARVIS_PYTHON);
-  if (process.platform === 'win32') {
-    list.push(path.join(TRAINING_DIR, '.venv', 'Scripts', 'python.exe'));
-    list.push('python');
-  } else {
-    list.push(path.join(TRAINING_DIR, '.venv', 'bin', 'python'));
-    list.push('python3');
-  }
-  return list;
-}
-
-function findPython() {
-  for (const candidate of pythonCandidates()) {
-    if (path.isAbsolute(candidate) || candidate.includes(path.sep) || candidate.includes('/')) {
-      try {
-        if (fs.statSync(candidate).isFile()) return candidate;
-      } catch {}
-    } else {
-      return candidate;
-    }
-  }
-  return '';
-}
-
 function freePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -98,31 +74,41 @@ async function healthy(url) {
   }
 }
 
+// Describes whether the local sidecar can run, before the Python import check.
+function sidecarSetup() {
+  const enabled = LOCAL_ADAPTER_MODE !== 'off' && !IS_HOSTED;
+  if (!enabled) {
+    return { enabled, external: false, blocked: LOCAL_ADAPTER_MODE === 'off' ? 'adapter loading is switched off' : 'not available on hosted servers', python: '' };
+  }
+  if (ADAPTER_URL) return { enabled, external: true, blocked: '', python: '' };
+  if (!readManifest()) return { enabled, external: false, blocked: 'no adapter is promoted', python: '' };
+  if (!hasWeights()) return { enabled, external: false, blocked: 'adapter files are missing', python: '' };
+  if (!fs.existsSync(SERVE_SCRIPT)) return { enabled, external: false, blocked: 'the local adapter server script is missing', python: '' };
+  const python = findPython();
+  if (!python) return { enabled, external: false, blocked: 'no Python runtime was found', python: '' };
+  return { enabled, external: false, blocked: '', python };
+}
+
 export function localAdapterInfo() {
   const manifest = readManifest();
-  const weights = hasWeights();
-  const enabled = LOCAL_ADAPTER_MODE !== 'off' && !IS_HOSTED;
+  const setup = sidecarSetup();
   let available = false;
   let detail = reason;
-  if (!enabled) {
-    detail = LOCAL_ADAPTER_MODE === 'off' ? 'adapter loading is switched off' : 'not available on hosted servers';
-  } else if (ADAPTER_URL) {
+  if (setup.blocked) {
+    detail = setup.blocked;
+  } else if (setup.external) {
     available = true;
     detail = '';
-  } else if (!manifest) {
-    detail = 'no adapter is promoted';
-  } else if (!weights) {
-    detail = 'adapter files are missing';
-  } else if (!fs.existsSync(SERVE_SCRIPT)) {
-    detail = 'the local adapter server script is missing';
-  } else if (!findPython()) {
-    detail = 'no Python runtime was found';
   } else {
-    available = true;
-    detail = '';
+    const probe = peekPythonImports(setup.python, ADAPTER_MODULES);
+    if (probe?.ok) {
+      available = true;
+    } else {
+      detail = importFailureText(probe, 'the adapter packages');
+    }
   }
   return {
-    enabled,
+    enabled: setup.enabled,
     available,
     running: state === 'running',
     starting: state === 'starting',
@@ -133,6 +119,13 @@ export function localAdapterInfo() {
   };
 }
 
+// Waits for the Python import check when the sidecar could run, then returns localAdapterInfo().
+export async function checkLocalAdapterInfo() {
+  const setup = sidecarSetup();
+  if (setup.python) await checkPythonImports(setup.python, ADAPTER_MODULES);
+  return localAdapterInfo();
+}
+
 // Provider entry for upstream.providerChain(). Returns null until the sidecar is ready.
 export function localAdapterProvider() {
   if (state !== 'running' || !baseUrl) return null;
@@ -140,11 +133,13 @@ export function localAdapterProvider() {
 }
 
 // Starts the adapter sidecar once. Safe to call on every boot and never throws.
-export function ensureLocalAdapter() {
+export async function ensureLocalAdapter() {
   if (startPromise) return startPromise;
-  const info = localAdapterInfo();
-  if (!info.available) return Promise.resolve(false);
-  if (state === 'running') return Promise.resolve(true);
+  if (state === 'running') return true;
+  const info = await checkLocalAdapterInfo();
+  if (!info.available) return false;
+  if (startPromise) return startPromise;
+  if (state === 'running') return true;
   state = 'starting';
   reason = '';
   startPromise = (async () => {
