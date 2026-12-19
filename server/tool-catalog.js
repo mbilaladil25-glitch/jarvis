@@ -61,6 +61,36 @@ export const TOOL_CATALOG = Object.freeze([
     source: 'Open-Meteo geocoding + IANA timezone',
     network: true,
   }),
+  Object.freeze({
+    name: 'notes',
+    title: 'Notes',
+    summary: 'save, search and delete server-side notes',
+    description: 'Keep short notes in the server-side personal store. The model can list, search, add and delete notes; deletes wait for user confirmation.',
+    commands: Object.freeze(['/note <text>', '/notes']),
+    examples: Object.freeze(['save a note: buy milk', 'what are my notes?']),
+    source: 'Local SQLite personal store',
+    network: false,
+  }),
+  Object.freeze({
+    name: 'reminders',
+    title: 'Reminders',
+    summary: 'create, list and complete reminders',
+    description: 'Create timed reminders in the server-side personal store. Due reminders are announced in chat and in the console.',
+    commands: Object.freeze(['/reminders']),
+    examples: Object.freeze(['remind me in 10 minutes to check the oven', 'what reminders do I have?']),
+    source: 'Local SQLite personal store',
+    network: false,
+  }),
+  Object.freeze({
+    name: 'memory',
+    title: 'Memory',
+    summary: 'remember and forget long-term facts',
+    description: 'Long-term facts about the user stored on the server. Saved facts are added to every chat prompt; removing or clearing them waits for user confirmation.',
+    commands: Object.freeze(['/remember <fact>', '/memory']),
+    examples: Object.freeze(['remember that I prefer tea', 'forget that I prefer tea']),
+    source: 'Local SQLite personal store',
+    network: false,
+  }),
 ]);
 
 export const TOOL_NAMES = Object.freeze(TOOL_CATALOG.map((tool) => tool.name));

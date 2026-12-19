@@ -30,6 +30,27 @@ fs.writeFileSync(path.join(trainingDir, 'adapters', 'active', 'jarvis_adapter.js
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fake = { requests: [] };
+const toolJson = (tool, args) => '```json\n' + JSON.stringify({ tool, arguments: args }) + '\n```';
+// Scripted replies for the tool-loop tests. Ordinary prompts still get the plain answer.
+function scriptedReply(body) {
+  const textOf = (m) => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((p) => (p && p.text) || '').join(' ') : '');
+  const system = String(body.system || '');
+  const userTexts = (Array.isArray(body.messages) ? body.messages : []).filter((m) => m?.role === 'user').map(textOf);
+  const firstUser = userTexts[0] || '';
+  const context = [system, ...userTexts.slice(1)].join('\n');
+  const toolRan = (name, marker = '') => context.includes(`The host tool "${name}" ran successfully`) && (!marker || context.includes(marker));
+  if (toolRan('memory', 'MEMORY CLEARED')) return 'All memories cleared, sir.';
+  if (toolRan('notes', 'NOTE DELETED')) return 'The note is deleted, sir.';
+  if (toolRan('notes', 'NOTE SAVED')) return 'I saved that note, sir.';
+  if (toolRan('notes')) return 'Here are your notes, sir.';
+  if (toolRan('reminders')) return 'Reminder set, sir.';
+  if (system.includes('Reminders due now') && firstUser.includes('anything due')) return 'Due reminder announced, sir.';
+  if (firstUser.includes('WHAT_ARE_MY_NOTES')) return toolJson('notes', { action: 'list' });
+  if (firstUser.includes('FORGET_ALL_MEMORIES')) return toolJson('memory', { action: 'clear' });
+  if (firstUser.includes('DELETE_TEMP_NOTE')) return toolJson('notes', { action: 'delete', query: 'temporary' });
+  if (firstUser.includes('REMIND_ME_LATER')) return toolJson('reminders', { action: 'add', text: 'Check the oven', due_at: 'in 2 hours' });
+  return 'Acknowledged, sir.';
+}
 const upstream = http.createServer(async (req, res) => {
   if (req.method !== 'POST' || req.url !== '/api/chat') {
     res.writeHead(404, { 'content-type': 'application/json' });
@@ -40,12 +61,22 @@ const upstream = http.createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw || '{}');
   fake.requests.push(body);
+  if (Array.isArray(body.messages) && body.messages.some((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.includes('FAIL_UPSTREAM'))) {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end('{"error":"upstream down"}');
+    return;
+  }
+  const reply = scriptedReply(body);
   if (body.stream) {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
-    res.end('data: {"token":"Acknowledged, sir."}\n\ndata: [DONE]\n\n');
+    let out = '';
+    for (let i = 0; i < reply.length; i += 11) {
+      out += `data: ${JSON.stringify({ token: reply.slice(i, i + 11) })}\n\n`;
+    }
+    res.end(`${out}data: [DONE]\n\n`);
   } else {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ text: 'Acknowledged, sir.' }));
+    res.end(JSON.stringify({ text: reply }));
   }
 });
 await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
@@ -136,7 +167,7 @@ after(async () => {
   fs.rmSync(TMP, { recursive: true, force: true });
 });
 
-const ALL_TOOLS = ['weather', 'news', 'search', 'read_url', 'calc', 'time'];
+const ALL_TOOLS = ['weather', 'news', 'search', 'read_url', 'calc', 'time', 'notes', 'reminders', 'memory'];
 
 test('health, tool database, and self-model start in sync', async () => {
   const health = await api('/api/health');
@@ -149,8 +180,8 @@ test('health, tool database, and self-model start in sync', async () => {
   const tools = await api('/api/tools');
   assert.equal(tools.status, 200);
   assert.equal(tools.json.database, 'ready');
-  assert.equal(tools.json.totalTools, 6);
-  assert.equal(tools.json.enabledTools, 6);
+  assert.equal(tools.json.totalTools, 9);
+  assert.equal(tools.json.enabledTools, 9);
   assert.deepEqual(tools.json.enabledNames, ALL_TOOLS);
   assert.equal(tools.json.totalCalls, 0);
   assert.ok(tools.json.tools.every((tool) => tool.enabled && tool.description && tool.summary));
@@ -398,13 +429,13 @@ test('disabling a tool updates health, tools, and the self-model', async () => {
   assert.equal(health.json.toolDb, true);
 
   const tools = await api('/api/tools');
-  assert.equal(tools.json.enabledTools, 5);
+  assert.equal(tools.json.enabledTools, 8);
   assert.equal(tools.json.disabledTools, 1);
   assert.deepEqual(tools.json.disabledNames, ['calc']);
   assert.equal(tools.json.tools.find((tool) => tool.name === 'calc').enabled, false);
 
   const self = await api('/api/self');
-  assert.equal(self.json.tools.enabled, 5);
+  assert.equal(self.json.tools.enabled, 8);
   assert.deepEqual(self.json.tools.disabledNames, ['calc']);
   assert.ok(self.json.capabilities.includes('tool-db'));
 
@@ -458,7 +489,7 @@ test('chat receives the live self-model and tracks tools, journal, and memory', 
     'Apex Labs',
     'not human feelings or sentience',
     'tool database ready',
-    'Tools: 6 of 6 enabled',
+    'Tools: 9 of 9 enabled',
     'Calls recorded: 2 (1 ok, 1 failed)',
     'Most used: calc (2)',
     'Journal: 2 saved turn(s), 1 good for local QLoRA export, 2 tool run(s), 0 rated',
@@ -532,6 +563,185 @@ test('tool history is protected, origin-checked, and redacted', async () => {
   assert.equal(exported.json.count, 2);
   assert.ok(!JSON.stringify(exported.json).includes(secret));
   assert.ok(fs.existsSync(path.join(dataDir, 'jarvis-journal.sqlite')));
+});
+
+test('personal routes: notes, reminders, memory, due poll, redaction, lock and voice status', async () => {
+  const remote = { 'x-forwarded-for': '203.0.113.9' };
+  assert.equal((await api('/api/notes', { headers: remote })).status, 403);
+  assert.equal((await api('/api/notes/add', { method: 'POST', headers: remote, body: { text: 'x' } })).status, 403);
+  assert.equal((await api('/api/notes', { headers: { ...remote, authorization: 'Bearer test-token-123' } })).status, 200);
+  assert.equal((await api('/api/notes/add', { method: 'POST', headers: { origin: 'https://evil.example' }, body: { text: 'x' } })).status, 403);
+  assert.equal((await api('/api/notes', { method: 'DELETE' })).status, 405);
+  assert.equal((await api('/api/notes/add', { method: 'GET' })).status, 405);
+  assert.equal((await api('/api/chat', { method: 'POST', headers: { origin: 'https://evil.example' }, body: { messages: [{ role: 'user', content: 'Hello' }], stream: false } })).status, 403);
+  assert.equal((await api('/api/reminders/due')).status, 405);
+
+  const health = await api('/api/health');
+  assert.equal(health.json.personal, true);
+  assert.equal(health.json.localAdapter, false);
+  assert.equal(health.json.voice, false);
+  const self = await api('/api/self');
+  assert.equal(self.json.personal.ready, true);
+  assert.equal(self.json.learning.localAdapter.available, false);
+  assert.ok(!self.json.capabilities.includes('voice'));
+  assert.ok(fs.existsSync(path.join(dataDir, 'jarvis-personal.sqlite')));
+
+  const remoteSelf = await api('/api/self', { headers: remote });
+  assert.equal(remoteSelf.json.personal.locked, true);
+  assert.ok(!remoteSelf.json.tools.enabledNames.includes('notes'));
+  assert.deepEqual(remoteSelf.json.tools.disabledNames, ['notes', 'reminders', 'memory']);
+  const remoteChat = await api('/api/chat', { method: 'POST', headers: remote, body: { messages: [{ role: 'user', content: 'Hello' }], stream: false } });
+  assert.equal(remoteChat.status, 200);
+  const remoteReq = fake.requests.at(-1);
+  assert.ok(remoteReq.system.includes('Personal store: notes, reminders and memory are locked for this session'));
+  assert.ok(!remoteReq.system.includes('- notes:'));
+
+  const secret = 'sk-proj-abcdefghijklmnopqrstuvwxyz123456';
+  const added = await api('/api/notes/add', { method: 'POST', body: { text: `Buy milk and rotate key ${secret}` } });
+  assert.equal(added.status, 201);
+  assert.ok(added.json.note.id.startsWith('note_'));
+  assert.ok(!added.json.note.text.includes(secret));
+  assert.ok(added.json.note.text.includes('[REDACTED'));
+  const listed = await api('/api/notes');
+  assert.ok(listed.json.items.some((n) => n.id === added.json.note.id));
+  assert.equal((await api('/api/notes/add', { method: 'POST', body: { text: '   ' } })).status, 400);
+  assert.equal((await api('/api/notes/delete', { method: 'POST', body: { id: added.json.note.id } })).status, 200);
+  assert.equal((await api('/api/notes/delete', { method: 'POST', body: { id: added.json.note.id } })).status, 404);
+  assert.ok(!(await api('/api/notes')).json.items.some((n) => n.id === added.json.note.id));
+
+  const rem = await api('/api/reminders/add', { method: 'POST', body: { text: 'Check the test', at: 'in 30 minutes', timezone: 'UTC' } });
+  assert.equal(rem.status, 201);
+  assert.ok(rem.json.reminder.at > Date.now());
+  assert.equal((await api('/api/reminders/add', { method: 'POST', body: { text: 'No time', at: 'whenever' } })).status, 400);
+  const dueRem = await api('/api/reminders/add', { method: 'POST', body: { text: 'Past due', at: Date.now() - 90000 } });
+  assert.equal(dueRem.status, 201);
+  const due1 = await api('/api/reminders/due', { method: 'POST', body: {} });
+  assert.deepEqual(due1.json.items.map((r) => r.id), [dueRem.json.reminder.id]);
+  const due2 = await api('/api/reminders/due', { method: 'POST', body: {} });
+  assert.equal(due2.json.items.length, 0, 'a notified reminder should not be announced twice');
+  assert.equal((await api('/api/reminders/done', { method: 'POST', body: { id: rem.json.reminder.id } })).status, 200);
+  assert.equal((await api('/api/reminders/delete', { method: 'POST', body: { id: dueRem.json.reminder.id } })).status, 200);
+  assert.equal((await api('/api/reminders')).json.items.some((r) => r.id === rem.json.reminder.id && r.done === true), true);
+
+  assert.equal((await api('/api/memory/add', { method: 'POST', body: { fact: 'The host likes jazz.' } })).json.ok, true);
+  assert.equal((await api('/api/memory/add', { method: 'POST', body: { fact: 'the host likes jazz.' } })).json.duplicate, true);
+  const memList = await api('/api/memory', { method: 'POST', body: {} });
+  assert.ok(Array.isArray(memList.json));
+  assert.equal(memList.json.length, 1);
+  assert.equal(memList.json[0].text, 'The host likes jazz.');
+  assert.equal((await api('/api/memory/remove', { method: 'POST', body: { text: 'jazz' } })).json.ok, true);
+  assert.deepEqual((await api('/api/memory', { method: 'POST', body: {} })).json, []);
+  assert.equal((await api('/api/memory/remove', { method: 'POST', body: { text: 'nothing here' } })).status, 404);
+  assert.equal((await api('/api/memory/clear', { method: 'POST', body: {} })).json.ok, true);
+
+  const vStatus = await api('/api/voice/status');
+  assert.equal(vStatus.status, 200);
+  assert.equal(typeof vStatus.json.available, 'boolean');
+  assert.equal((await api('/api/voice/transcribe', { method: 'POST', body: { samples: [0.1, 0.2] } })).status, 400);
+  assert.equal((await api('/api/voice/transcribe', { method: 'GET' })).status, 405);
+  const longSamples = Array.from({ length: 6000 }, () => 0.01);
+  assert.equal((await api('/api/voice/transcribe', { method: 'POST', body: { samples: longSamples } })).status, 503);
+});
+
+test('model-driven tool loop: notes, reminder tools and the confirmation gate', async () => {
+  const session = { 'x-jarvis-session': 'test-loop-session', 'x-jarvis-timezone': 'UTC' };
+  const note = await api('/api/notes/add', { method: 'POST', body: { text: 'Call the lab at noon' } });
+  assert.equal(note.status, 201);
+
+  const streamed = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'WHAT_ARE_MY_NOTES please' }] } });
+  assert.equal(streamed.status, 200);
+  assert.match(streamed.headers.get('content-type') || '', /text\/event-stream/);
+  assert.match(streamed.text, /"notice":"Checking your notes"/);
+  const events = [...streamed.text.matchAll(/^data: (\{.*\})$/gm)].map((m) => JSON.parse(m[1]));
+  assert.equal(events.filter((e) => typeof e.token === 'string').map((e) => e.token).join(''), 'Here are your notes, sir.');
+  assert.match(streamed.text, /data: \[DONE\]/);
+  const round1 = fake.requests.at(-2);
+  const round2 = fake.requests.at(-1);
+  assert.ok(round1.system.includes('## Host tools'));
+  assert.ok(round1.system.includes('{"tool":"<tool_name>","arguments":{...}}'));
+  assert.ok(round1.system.includes('- notes:'));
+  assert.ok(round1.system.includes('- reminders:'));
+  assert.ok(round1.system.includes('- memory:'));
+  assert.ok(JSON.stringify(round2.messages).includes('Call the lab at noon'), 'tool result was not sent back to the model');
+  assert.ok(round2.messages.some((m) => m.role === 'assistant' && String(m.content).includes('"tool":"notes"')));
+
+  // Safety gate: clearing memory needs a clear yes; no cancels; yes runs it once.
+  assert.equal((await api('/api/memory/add', { method: 'POST', body: { fact: 'The host likes jazz.' } })).json.ok, true);
+  const ask = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'FORGET_ALL_MEMORIES' }], stream: false } });
+  assert.equal(ask.status, 200);
+  assert.match(ask.json.text, /^Confirm: I will clear all saved memories\. Say "yes" to proceed, sir, or "no" to cancel\.$/);
+  assert.equal((await api('/api/memory', { method: 'POST', body: {} })).json.length, 1, 'memory cleared before confirmation');
+  const beforeCancel = fake.requests.length;
+  const cancel = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'no' }], stream: false } });
+  assert.equal(cancel.status, 200);
+  assert.equal(cancel.json.text, 'Cancelled, sir.');
+  assert.equal(fake.requests.length, beforeCancel, 'model was called for a cancel');
+  assert.equal((await api('/api/memory', { method: 'POST', body: {} })).json.length, 1);
+
+  const askAgain = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'FORGET_ALL_MEMORIES' }], stream: false } });
+  assert.match(askAgain.json.text, /^Confirm:/);
+  const yes = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'yes please' }], stream: false } });
+  assert.equal(yes.status, 200);
+  assert.equal(yes.json.text, 'All memories cleared, sir.');
+  assert.deepEqual((await api('/api/memory', { method: 'POST', body: {} })).json, []);
+  const confirmReq = fake.requests.at(-1);
+  assert.ok(confirmReq.system.includes('The host tool "memory" ran successfully'));
+  assert.ok(confirmReq.system.includes('MEMORY CLEARED'));
+  const again = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'yes' }], stream: false } });
+  assert.equal(again.json.text, 'Acknowledged, sir.', 'a confirmed action must not run twice');
+
+  // Deleting a note from chat also asks first.
+  const temp = await api('/api/notes/add', { method: 'POST', body: { text: 'temporary note to delete' } });
+  const delAsk = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'DELETE_TEMP_NOTE now' }], stream: false } });
+  assert.match(delAsk.json.text, /^Confirm: I will delete the note matching "temporary"\./);
+  assert.ok((await api('/api/notes')).json.items.some((n) => n.id === temp.json.note.id));
+  const delYes = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'yes' }], stream: false } });
+  assert.equal(delYes.json.text, 'The note is deleted, sir.');
+  assert.ok(!(await api('/api/notes')).json.items.some((n) => n.id === temp.json.note.id));
+
+  // Reminder tool and due reminder announcement.
+  const remChat = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'REMIND_ME_LATER to check the oven' }], stream: false } });
+  assert.equal(remChat.json.text, 'Reminder set, sir.');
+  const made = (await api('/api/reminders')).json.items.find((r) => r.text === 'Check the oven');
+  assert.ok(made && made.at > Date.now() + 60 * 60 * 1000, 'reminder was not stored by the tool');
+  await api('/api/reminders/add', { method: 'POST', body: { text: 'Due test reminder', at: Date.now() - 90000 } });
+  const dueChat = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'Do I have anything due?' }], stream: false } });
+  assert.equal(dueChat.json.text, 'Due reminder announced, sir.');
+  const dueReq = fake.requests.at(-1);
+  assert.ok(dueReq.system.includes('Reminders due now'));
+  assert.ok(dueReq.system.includes('Due test reminder'));
+  const dueRow = (await api('/api/reminders')).json.items.find((r) => r.text === 'Due test reminder');
+  assert.equal(dueRow.done, true, 'a reminder announced in chat should be marked done');
+
+  // A failed model call must not swallow a due reminder.
+  await api('/api/reminders/add', { method: 'POST', body: { text: 'Retry reminder', at: Date.now() - 90000 } });
+  const failedChat = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'FAIL_UPSTREAM now' }], stream: false } });
+  assert.equal(failedChat.status, 502);
+  const retryRow = (await api('/api/reminders')).json.items.find((r) => r.text === 'Retry reminder');
+  assert.equal(retryRow.done, false, 'reminder was marked done before the reply succeeded');
+  const retryChat = await api('/api/chat', { method: 'POST', headers: session, body: { messages: [{ role: 'user', content: 'Do I have anything due?' }], stream: false } });
+  assert.equal(retryChat.json.text, 'Due reminder announced, sir.');
+  assert.ok(fake.requests.at(-1).system.includes('Retry reminder'));
+  const retryDone = (await api('/api/reminders')).json.items.find((r) => r.text === 'Retry reminder');
+  assert.equal(retryDone.done, true, 'reminder should be done after the retry reply');
+
+  const jr = await api('/api/journal?limit=60');
+  const loopEntry = jr.json.entries.find((e) => e.userText === 'WHAT_ARE_MY_NOTES please');
+  assert.ok(loopEntry && Array.isArray(loopEntry.tools) && loopEntry.tools.length === 1, 'tool loop runs missing from the journal');
+  assert.ok(loopEntry.tools.some((r) => r.tool === 'notes' && r.ok));
+  assert.ok(jr.json.entries.some((e) => e.userText === 'REMIND_ME_LATER to check the oven' && e.tools.some((r) => r.tool === 'reminders' && r.ok)));
+});
+
+test('confirmation text accepts yes, do it and go ahead, and keeps them out of cancel', async () => {
+  const { isConfirmText, isCancelText } = await import('../server/confirm.js');
+  for (const phrase of ['yes', 'yes please', 'do it', 'go ahead', 'go ahead, sir', 'yes, do it, sir', 'ok', 'confirmed']) {
+    assert.equal(isConfirmText(phrase), true, `confirm: ${phrase}`);
+    assert.equal(isCancelText(phrase), false, `cancel must reject: ${phrase}`);
+  }
+  for (const phrase of ['no', 'cancel', "don't", 'do not', 'do not do it', 'never mind', 'no thanks']) {
+    assert.equal(isCancelText(phrase), true, `cancel: ${phrase}`);
+    assert.equal(isConfirmText(phrase), false, `confirm must reject: ${phrase}`);
+  }
 });
 
 test('persona is locked and the honorific switch uses sir or ma\'am', async () => {

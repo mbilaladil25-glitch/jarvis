@@ -2,7 +2,7 @@
 
 `jarvis_brain.py` is the local training script. It reads a JARVIS journal export, builds QLoRA training data, trains a fresh 4-bit LoRA adapter, tests it on a small held-out set, and promotes it only when the gate passes. Nothing is promoted when training or evaluation fails.
 
-This runs on your own computer only. It is not copied into the Docker image, and the Node server does not use the promoted adapter yet.
+This runs on your own computer only. It is not copied into the Docker image. When an adapter is promoted and its weights are present, the Node server loads it through `jarvis_serve.py` (see below).
 
 ## Requirements
 
@@ -109,6 +109,28 @@ training/adapters/
 
 To roll back manually, close any process using the adapter, remove or rename `active`, then rename `active-previous` to `active`. If a promotion was interrupted, a `.active.old-*` folder next to `active` may hold the previous adapter.
 
+## Serve the active adapter (`jarvis_serve.py`)
+
+`jarvis_serve.py` is a small OpenAI-compatible server (Python standard library only) that loads the base model and the active QLoRA adapter. The JARVIS server starts it automatically on a free loopback port when `training/adapters/active/` holds `adapter_config.json` and `adapter_model.safetensors` (or `adapter_model.bin`). That Python (`JARVIS_PYTHON` or `training/.venv`) needs `torch`, `transformers`, `peft` and `accelerate`; 4-bit loading on a CUDA GPU also needs `bitsandbytes`. On CPU it loads in float32.
+
+```bash
+python training/jarvis_serve.py --adapter training/adapters/active --host 127.0.0.1 --port 8010
+# Optional: --base-model <id or folder> overrides the base model in jarvis_adapter.json
+```
+
+Routes: `GET /health` and `POST /v1/chat/completions` (OpenAI chat format, streaming and non-streaming). To use an adapter server you started yourself, set `JARVIS_ADAPTER_URL=http://127.0.0.1:8010`. Set `JARVIS_LOCAL_ADAPTER=off` to stop the Node server from loading any adapter; it then uses the normal provider chain only.
+
+## Local speech-to-text (`voice_transcribe.py`)
+
+`voice_transcribe.py` is a small faster-whisper server for push-to-talk and voice input. Install the package in the Python that JARVIS uses:
+
+```bash
+pip install faster-whisper
+python training/voice_transcribe.py --host 127.0.0.1 --port 8011 --model base.en
+```
+
+Routes: `GET /health` and `POST /transcribe?fast=1` with a 16 kHz mono 16-bit WAV body; the reply is `{ "ok": true, "text": "..." }`. The first run downloads the model from Hugging Face. The Node server starts this script on the first `/api/voice/transcribe` request when the script and Python are present. `JARVIS_VOICE=off` turns it off and `JARVIS_VOICE_MODEL` changes the model.
+
 ## Useful flags for a 4 GB GPU
 
 - Out of memory: lower `--max-seq-len 512` and `--max-new-tokens 64`. Keep `--batch-size 1` and gradient checkpointing on.
@@ -127,6 +149,6 @@ python -m unittest discover -s training -p "test_*.py"
 
 ## What this step does not do
 
-- It does not change `server/` or serve the adapter from JARVIS yet. The Node server still uses its upstream model.
+- It does not serve the adapter itself: `jarvis_brain.py` trains and promotes, and `jarvis_serve.py` (started by the Node server) loads the promoted adapter. Chat falls back to the normal providers when it is not running.
 - It does not train on `/api/report` or `/api/image` (those routes are not journaled).
 - It does not skip the checks. If data is too small, losses do not improve on held-out rows, or replies fail the style checks, the active adapter stays as it was.

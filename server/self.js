@@ -6,6 +6,9 @@ import { journalStats } from './journal.js';
 import { toolOverview } from './tool-db.js';
 import { getToolDefinition } from './tool-catalog.js';
 import { pcControlInfo, PC_ACTIONS } from './pc-control.js';
+import { personalStats } from './personal.js';
+import { localAdapterInfo } from './local-adapter.js';
+import { voiceStatus } from './voice.js';
 
 // The self-model is JARVIS's live picture of its own state: identity, runtime,
 // capabilities, tool registry health, journal, memory count and learning state.
@@ -46,7 +49,7 @@ function localTrainingScriptPresent() {
   }
 }
 
-export function getSelfSnapshot({ memoryCount = null } = {}) {
+export function getSelfSnapshot({ memoryCount = null, personalAllowed = true, dueReminders = [] } = {}) {
   let tools = null;
   try {
     tools = toolOverview();
@@ -59,6 +62,18 @@ export function getSelfSnapshot({ memoryCount = null } = {}) {
       enabledNames: [], disabledNames: [], totalCalls: 0, succeededCalls: 0, failedCalls: 0,
       lastUsedAt: null, topTools: [],
     };
+  } else {
+    tools = { ...tools, enabledNames: [...tools.enabledNames], disabledNames: [...tools.disabledNames] };
+  }
+  if (personalAllowed === false) {
+    const hidden = ['notes', 'reminders', 'memory'];
+    const moved = hidden.filter((name) => tools.enabledNames.includes(name));
+    if (moved.length) {
+      tools.enabledNames = tools.enabledNames.filter((name) => !moved.includes(name));
+      tools.disabledNames = [...tools.disabledNames, ...moved];
+      tools.enabledTools = tools.enabledNames.length;
+      tools.disabledTools = tools.disabledNames.length;
+    }
   }
 
   let journal = null;
@@ -75,12 +90,16 @@ export function getSelfSnapshot({ memoryCount = null } = {}) {
   try { routes = providerChain().length; } catch {}
   const pc = pcControlInfo();
   const adapter = readActiveAdapter();
+  const loader = localAdapterInfo();
+  const voice = voiceStatus();
+  const personal = personalStats();
   const facts = Number.isFinite(memoryCount) ? Math.max(0, Math.min(999, Math.trunc(memoryCount))) : null;
   // Stateful capabilities count only while that system is actually available.
   const capabilities = CAPABILITIES.filter((name) => {
     if (name === 'journal') return Boolean(journal.enabled);
     if (name === 'tool-db') return tools.database === 'ready';
     if (name === 'pc-control') return Boolean(pc.available);
+    if (name === 'voice') return Boolean(voice.available || voice.running);
     return true;
   });
 
@@ -139,10 +158,28 @@ export function getSelfSnapshot({ memoryCount = null } = {}) {
     learning: {
       localTrainingScript: localTrainingScriptPresent(),
       activeAdapter: adapter,
-      adapterLoadedByServer: false,
+      adapterLoadedByServer: Boolean(loader.running),
+      localAdapter: {
+        enabled: Boolean(loader.enabled),
+        available: Boolean(loader.available),
+        running: Boolean(loader.running),
+        starting: Boolean(loader.starting),
+      },
     },
     memory: {
       factsProvided: facts,
+    },
+    personal: {
+      enabled: Boolean(personal.enabled),
+      ready: Boolean(personal.ready),
+      locked: personalAllowed === false,
+      notes: Number(personal.notes) || 0,
+      reminders: Number(personal.reminders) || 0,
+      memories: Number(personal.memories) || 0,
+      dueReminders: (Array.isArray(dueReminders) ? dueReminders : []).slice(0, 5).map((item) => ({
+        text: String(item?.text || '').slice(0, 200),
+        at: Number(item?.at) || 0,
+      })),
     },
   };
 }
@@ -215,20 +252,30 @@ export function buildSelfPrompt(snapshot) {
   }
 
   const adapter = learning.activeAdapter;
+  const loader = learning.localAdapter || {};
   if (adapter && typeof adapter === 'object') {
     const bits = [];
     if (adapter.promotedAt) bits.push(`promoted ${adapter.promotedAt}`);
     if (adapter.runId) bits.push(`run ${adapter.runId}`);
     if (adapter.gatePassed) bits.push('passed its held-out test gate');
     if (typeof adapter.lossGain === 'number') bits.push(`held-out loss gain ${(adapter.lossGain * 100).toFixed(1)}%`);
-    lines.push(
-      `Learning: a local QLoRA adapter is promoted on the host (${bits.join(', ') || 'details unavailable'}). `
-      + 'This server does not load that adapter yet, so your current replies still come only from the JARVIS core.',
-    );
+    if (learning.adapterLoadedByServer) {
+      lines.push(
+        `Learning: a local QLoRA adapter is promoted on the host (${bits.join(', ') || 'details unavailable'}) `
+        + 'and is loaded by this server on the local inference route; replies can come from it, with the JARVIS core as fallback.',
+      );
+    } else {
+      lines.push(
+        `Learning: a local QLoRA adapter is promoted on the host (${bits.join(', ') || 'details unavailable'}). `
+        + 'This server does not load that adapter yet, so your current replies still come only from the JARVIS core.',
+      );
+    }
   } else if (learning.localTrainingScript) {
     lines.push(
       'Learning: the local QLoRA training script is present on the host, but no adapter is promoted yet. '
-      + 'This server does not load local adapters yet.',
+      + (loader.available
+        ? 'The server will load an adapter automatically when one is promoted.'
+        : 'This server does not load local adapters yet.'),
     );
   } else {
     lines.push('Learning: no local adapter is promoted, and this server does not load local adapters.');
@@ -237,6 +284,21 @@ export function buildSelfPrompt(snapshot) {
   if (typeof memory.factsProvided === 'number') {
     if (memory.factsProvided > 0) lines.push(`Memory: ${memory.factsProvided} host-saved fact(s) are included separately in this prompt.`);
     else lines.push('Memory: no host-saved facts are included for this turn.');
+  }
+
+  const personal = snapshot.personal || {};
+  if (personal.enabled && personal.ready) {
+    if (personal.locked) {
+      lines.push('Personal store: notes, reminders and memory are locked for this session; do not call notes, reminders or memory tools.');
+    } else {
+      lines.push(`Personal store: ${personal.notes || 0} note(s), ${personal.reminders || 0} open reminder(s), ${personal.memories || 0} saved memory fact(s).`);
+      if (Array.isArray(personal.dueReminders) && personal.dueReminders.length) {
+        const due = personal.dueReminders.map((item) => String(item?.text || '').replace(/\s+/g, ' ').slice(0, 120)).filter(Boolean);
+        if (due.length) lines.push(`Reminders due now (already marked done; tell the user briefly): ${due.join('; ')}.`);
+      }
+    }
+  } else {
+    lines.push('Personal store: notes, reminders and memory are off on this server.');
   }
 
   const pc = snapshot.pcControl || {};
@@ -249,5 +311,5 @@ export function buildSelfPrompt(snapshot) {
 
   lines.push('Boundaries: your self-knowledge comes only from this live state and the listed tools; say plainly when you do not know. You are a program, not a person.');
   const text = lines.join('\n');
-  return text.length > 2600 ? `${text.slice(0, 2597)}...` : text;
+  return text.length > 4200 ? `${text.slice(0, 4197)}...` : text;
 }

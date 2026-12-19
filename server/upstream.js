@@ -2,6 +2,7 @@ import {
   UPSTREAM_BASE, UPSTREAM_PROVIDER, UPSTREAM_MODEL,
   MODEL_BASE, MODEL_KEY, MODEL_NAME, JARVIS_PROVIDER,
 } from './config.js';
+import { localAdapterProvider } from './local-adapter.js';
 
 export class UpstreamError extends Error {
   constructor(message, status = 502, detail = '') {
@@ -23,6 +24,8 @@ export function providerChain() {
     seen.add(key);
     chain.push(entry);
   };
+  const local = localAdapterProvider();
+  if (local) add(local);
   if (MODEL_BASE && MODEL_KEY && MODEL_NAME) {
     add({ name: 'custom-model', kind: 'openai', base: MODEL_BASE, key: MODEL_KEY, model: MODEL_NAME });
   }
@@ -40,6 +43,13 @@ export function providerChain() {
   }
   add({ name: 'jarvis-core', kind: 'helix', base: UPSTREAM_BASE, provider: UPSTREAM_PROVIDER, model: UPSTREAM_MODEL });
   return chain;
+}
+
+// The small local adapter has no vision path, so image turns skip it.
+function chainFor(messages) {
+  const chain = providerChain();
+  const hasImage = Array.isArray(messages) && messages.some((m) => Array.isArray(m?.content) && m.content.some((p) => p?.type === 'image_url'));
+  return hasImage ? chain.filter((p) => p.name !== 'local-adapter') : chain;
 }
 
 async function errorFromResponse(res) {
@@ -183,7 +193,7 @@ async function* tokensFromSse(body, kind) {
 
 export async function openStream({ messages, system, signal }) {
   let lastError = null;
-  for (const provider of providerChain()) {
+  for (const provider of chainFor(messages)) {
     if (signal?.aborted) break;
     try {
       const { res, provider: p } = await requestModel(provider, { messages, system, stream: true, signal });
@@ -205,7 +215,7 @@ export async function openStream({ messages, system, signal }) {
 
 export async function completeChat({ messages, system, signal, maxTokens }) {
   let lastError = null;
-  for (const provider of providerChain()) {
+  for (const provider of chainFor(messages)) {
     if (signal?.aborted) break;
     try {
       const { res, provider: p } = await requestModel(provider, { messages, system, stream: false, signal, maxTokens });

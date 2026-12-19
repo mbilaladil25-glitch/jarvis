@@ -204,13 +204,29 @@ function buildMultiAgentPrompt(agent, toolLines, developerMode) {
   ].join('\n\n');
 }
 
+export function readTimezone(value) {
+  const raw = typeof value === 'string' ? value.trim().slice(0, 64) : '';
+  if (!raw || !/^[A-Za-z0-9_+\-/]+$/.test(raw)) return '';
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: raw }).format(new Date());
+    return raw;
+  } catch {
+    return '';
+  }
+}
+
 function readMemory(memory) {
   if (!Array.isArray(memory)) return [];
   const facts = [];
+  const seen = new Set();
   for (const item of memory) {
     const text = typeof item === 'string' ? item : (item && typeof item.text === 'string' ? item.text : '');
     const clean = text.replace(/\s+/g, ' ').trim().slice(0, 240);
-    if (clean) facts.push(clean);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) {
+      seen.add(key);
+      facts.push(clean);
+    }
     if (facts.length >= 25) break;
   }
   return facts;
@@ -220,13 +236,22 @@ export function countMemoryFacts(memory) {
   return readMemory(memory).length;
 }
 
-export function buildSystemPrompt({ memory, live, selfModel, honorific, modes } = {}) {
+export function buildSystemPrompt({ memory, live, selfModel, honorific, modes, timezone } = {}) {
   const now = new Date();
   const stamp = now.toLocaleString('en-GB', {
     timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   });
   const parts = [buildLockedPrompt(honorific), `Current date and time (UTC): ${stamp}.`];
-  const selfText = typeof selfModel === 'string' ? selfModel.trim().slice(0, 2800) : '';
+  const tz = readTimezone(timezone);
+  if (tz && tz !== 'UTC') {
+    try {
+      const local = now.toLocaleString('en-GB', {
+        timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+      });
+      parts.push(`Host local date and time (${tz}): ${local}.`);
+    } catch {}
+  }
+  const selfText = typeof selfModel === 'string' ? selfModel.trim().slice(0, 4200) : '';
   if (selfText) parts.push(selfText);
   const liveText = typeof live === 'string' ? live.trim().slice(0, 4000) : '';
   if (liveText) parts.push(liveText);

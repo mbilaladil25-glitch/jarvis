@@ -13,6 +13,14 @@ import { handlePc, pcControlInfo } from './pc-control.js';
 import {
   journalEnabled, journalStats, listJournal, exportJournal, rateJournal, canManageJournal,
 } from './journal.js';
+import {
+  personalAllowed, personalStats, listNotes, addNote, deleteNote,
+  listReminders, addReminder, completeReminder, deleteReminder, takeDueReminders,
+  listMemories, addMemory, removeMemory, clearMemories,
+} from './personal.js';
+import { localAdapterInfo } from './local-adapter.js';
+import { voiceStatus, transcribeSamples, VoiceError } from './voice.js';
+import { readTimezone } from './persona.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const versionFile = path.join(here, '..', 'public', 'version.json');
@@ -52,7 +60,13 @@ function crossOriginRequest(req) {
 function healthBody() {
   const toolState = toolOverview();
   const pc = pcControlInfo();
-  const capabilities = [...CAPABILITIES].filter((name) => name !== 'pc-control' || pc.available);
+  const voice = voiceStatus();
+  const adapter = localAdapterInfo();
+  const capabilities = [...CAPABILITIES].filter((name) => {
+    if (name === 'pc-control') return Boolean(pc.available);
+    if (name === 'voice') return Boolean(voice.available || voice.running);
+    return true;
+  });
   return {
     ok: true,
     ai: true,
@@ -73,6 +87,9 @@ function healthBody() {
     journal: journalEnabled(),
     toolDb: toolState.database === 'ready',
     pcControl: pc.available,
+    personal: personalStats().ready,
+    voice: Boolean(voice.available || voice.running),
+    localAdapter: Boolean(adapter.running),
     capabilities,
   };
 }
@@ -204,6 +221,158 @@ async function handleTools(req, res, route, method) {
   sendJson(res, 404, { ok: false, error: 'Tool route not found.' });
 }
 
+const PERSONAL_LOCKED_MESSAGE = 'Personal storage is locked. Use a local connection or send the journal token as a Bearer token.';
+
+async function readPersonalBody(req, res) {
+  if (crossOriginRequest(req)) {
+    sendJson(res, 403, { ok: false, error: 'Cross-origin personal changes are not allowed.' });
+    return null;
+  }
+  const body = await readJson(req, res, 16 * 1024);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  return body;
+}
+
+function requestTimezone(req, body) {
+  const header = req.headers?.['x-jarvis-timezone'];
+  return readTimezone(body?.timezone || (Array.isArray(header) ? header[0] : header));
+}
+
+function personalErrorStatus(error) {
+  const text = String(error || '');
+  return /^No /i.test(text) || /\bno (?:note|reminder|memory|entry)\b/i.test(text) ? 404 : 400;
+}
+
+// Notes, reminders and memory routes. The console panels and the chat tools share them.
+async function handlePersonal(req, res, route, method) {
+  if (!personalAllowed(req)) {
+    sendJson(res, 403, { ok: false, error: PERSONAL_LOCKED_MESSAGE });
+    return;
+  }
+  const read = method === 'GET' || method === 'HEAD';
+  const post = method === 'POST';
+
+  if (route === 'notes') {
+    if (read) {
+      sendJson(res, 200, { ok: true, items: listNotes(200) });
+      return;
+    }
+    if (post) {
+      const body = await readPersonalBody(req, res);
+      if (!body) return;
+      const result = addNote(body.text ?? body.note);
+      sendJson(res, result.ok ? 201 : 400, result);
+      return;
+    }
+    return methodNotAllowed(res, 'GET, HEAD, POST');
+  }
+  if (route === 'notes/add') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = addNote(body.text ?? body.note);
+    sendJson(res, result.ok ? 201 : 400, result);
+    return;
+  }
+  if (route === 'notes/delete') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = deleteNote({ id: body.id, query: body.query ?? body.text });
+    sendJson(res, result.ok ? 200 : personalErrorStatus(result.error), result);
+    return;
+  }
+
+  if (route === 'reminders') {
+    if (read) {
+      sendJson(res, 200, { ok: true, items: listReminders(200) });
+      return;
+    }
+    if (post) {
+      const body = await readPersonalBody(req, res);
+      if (!body) return;
+      const result = addReminder(body.text, body.at ?? body.due_at ?? body.when, requestTimezone(req, body));
+      sendJson(res, result.ok ? 201 : 400, result);
+      return;
+    }
+    return methodNotAllowed(res, 'GET, HEAD, POST');
+  }
+  if (route === 'reminders/add') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = addReminder(body.text, body.at ?? body.due_at ?? body.when, requestTimezone(req, body));
+    sendJson(res, result.ok ? 201 : 400, result);
+    return;
+  }
+  if (route === 'reminders/done') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = completeReminder({ id: body.id, query: body.query ?? body.text });
+    sendJson(res, result.ok ? 200 : personalErrorStatus(result.error), result);
+    return;
+  }
+  if (route === 'reminders/delete') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = deleteReminder({ id: body.id, query: body.query ?? body.text });
+    sendJson(res, result.ok ? 200 : personalErrorStatus(result.error), result);
+    return;
+  }
+  if (route === 'reminders/due') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    if (crossOriginRequest(req)) {
+      sendJson(res, 403, { ok: false, error: 'Cross-origin personal changes are not allowed.' });
+      return;
+    }
+    sendJson(res, 200, { ok: true, items: takeDueReminders({ markDone: false }) });
+    return;
+  }
+
+  if (route === 'memory' || route === 'memory/list') {
+    if (read) {
+      sendJson(res, 200, { ok: true, items: listMemories(200) });
+      return;
+    }
+    if (post && route === 'memory') {
+      // The Memory panel posts {} here and expects a plain array of {at, text}.
+      const body = await readPersonalBody(req, res);
+      if (!body) return;
+      sendJson(res, 200, listMemories(200));
+      return;
+    }
+    return methodNotAllowed(res, 'GET, HEAD, POST');
+  }
+  if (route === 'memory/add') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = addMemory(body.fact ?? body.text);
+    sendJson(res, result.ok ? 200 : 400, result);
+    return;
+  }
+  if (route === 'memory/remove') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = removeMemory(body.text ?? body.fact ?? body.query);
+    sendJson(res, result.ok ? 200 : personalErrorStatus(result.error), result);
+    return;
+  }
+  if (route === 'memory/clear') {
+    if (!post) return methodNotAllowed(res, 'POST');
+    const body = await readPersonalBody(req, res);
+    if (!body) return;
+    const result = clearMemories();
+    sendJson(res, result.ok ? 200 : 400, result);
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: 'Personal route not found.' });
+}
+
 export async function handleApi(req, res, pathname) {
   const route = pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
   const method = req.method || 'GET';
@@ -240,6 +409,11 @@ export async function handleApi(req, res, pathname) {
 
   if (route === 'chat') {
     if (method !== 'POST') return methodNotAllowed(res, 'POST');
+    // A browser page from another site must not drive tools (PC control, personal store).
+    if (crossOriginRequest(req)) {
+      sendJson(res, 403, { ok: false, error: 'Cross-origin chat requests are not allowed.' });
+      return;
+    }
     await handleChat(req, res);
     return;
   }
@@ -297,7 +471,12 @@ export async function handleApi(req, res, pathname) {
 
   if (route === 'self') {
     if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
-    sendJson(res, 200, getSelfSnapshot());
+    sendJson(res, 200, getSelfSnapshot({ personalAllowed: personalAllowed(req) }));
+    return;
+  }
+
+  if (route === 'notes' || route.startsWith('notes/') || route === 'reminders' || route.startsWith('reminders/') || route === 'memory' || route.startsWith('memory/')) {
+    await handlePersonal(req, res, route, method);
     return;
   }
 
@@ -306,9 +485,30 @@ export async function handleApi(req, res, pathname) {
     return;
   }
 
+  if (route === 'voice/status') {
+    if (method !== 'GET' && method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    sendJson(res, 200, { ok: true, ...voiceStatus() });
+    return;
+  }
+
   if (route === 'voice/transcribe') {
     if (method !== 'POST') return methodNotAllowed(res, 'POST');
-    sendJson(res, 200, { ok: false, error: 'Voice input is not available here. Type your message instead.' });
+    if (crossOriginRequest(req)) {
+      sendJson(res, 403, { ok: false, error: 'Cross-origin voice requests are not allowed.' });
+      return;
+    }
+    const body = await readJson(req, res, 30 * 1024 * 1024);
+    if (!body || typeof body !== 'object') return;
+    try {
+      const out = await transcribeSamples(body.samples, { fast: body.fast !== false });
+      sendJson(res, 200, out);
+    } catch (err) {
+      if (!(err instanceof VoiceError)) console.warn(`[jarvis] voice transcribe failed: ${err?.message || err}`);
+      sendJson(res, err instanceof VoiceError ? err.status : 500, {
+        ok: false,
+        error: err instanceof VoiceError ? err.message : 'Voice transcription failed.',
+      });
+    }
     return;
   }
 

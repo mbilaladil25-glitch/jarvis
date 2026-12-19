@@ -1580,3 +1580,86 @@ export async function handlePc(req, res, route, method) {
     sendJson(res, status, { ok: false, error: message });
   }
 }
+
+// ---------- Model tool interface ----------
+
+const PC_NOTICES = Object.freeze({
+  status: 'Checking this PC', window: 'Working with windows', apps: 'Listing PC apps', app: 'Opening an app',
+  close: 'Closing an app', type: 'Typing on your PC', keys: 'Sending keys', mouse: 'Moving the mouse',
+  browser: 'Controlling the browser', url: 'Opening a link', research: 'Reading a page', clipboard: 'Using the clipboard',
+  screenshot: 'Capturing a screenshot', run: 'Running a command on your PC', terminal: 'Opening a terminal', power: 'Changing PC power',
+});
+
+function pcLines(items, map, limit) {
+  return items.slice(0, limit).map((item, i) => `${i + 1}. ${map(item)}`).join('\n');
+}
+
+function pcSummary(action, raw) {
+  if (!raw || typeof raw !== 'object') return { ok: true, text: 'Done, sir.' };
+  const detail = typeof raw.detail === 'string' ? raw.detail : '';
+  const failed = raw.ok === false;
+  let text = '';
+  if (action === 'status') {
+    const screen = raw.screen && raw.screen.width ? `${raw.screen.width}x${raw.screen.height}` : 'unknown';
+    text = `PC STATUS: active window "${clip(raw.window || 'none', 160)}"; ${Number(raw.windowsCount) || 0} windows; screen ${screen}; host ${clip(raw.hostname || '', 80)}; user ${clip(raw.username || '', 80)}.`;
+  } else if (action === 'window' && Array.isArray(raw.windows)) {
+    text = `WINDOWS (${raw.windows.length}):\n${pcLines(raw.windows, (w) => `"${clip(w.title, 120)}"${w.process ? ` [${w.process}]` : ''}${w.minimized ? ' (minimized)' : ''} hwnd=${w.hwnd}`, 40)}`;
+  } else if (action === 'apps' && Array.isArray(raw.apps)) {
+    text = `APPS (${raw.apps.length}): ${raw.apps.slice(0, 80).map((a) => clip(a.name, 40)).join(', ')}`;
+  } else if (action === 'clipboard' && typeof raw.text === 'string') {
+    text = `CLIPBOARD: ${raw.text ? clip(raw.text, 3000) : '(no text)'}`;
+  } else if (action === 'run') {
+    const out = clip(raw.stdout || '', 2200);
+    const err = clip(raw.stderr || '', 800);
+    text = `COMMAND exit code ${raw.exitCode ?? '?'}${raw.timedOut ? ' (timed out)' : ''}.\nSTDOUT:\n${out || '(empty)'}${err ? `\nSTDERR:\n${err}` : ''}`;
+  } else if (action === 'research') {
+    const head = raw.url ? `PAGE: ${clip(raw.title || '', 160)} — ${raw.url}` : `RESEARCH: ${clip(raw.title || '', 160)}`;
+    const body = clip(raw.text || '', 2500);
+    const links = Array.isArray(raw.links) && raw.links.length
+      ? `\nLINKS:\n${raw.links.slice(0, 10).map((l) => `- ${clip(l.text, 80)}: ${l.href}`).join('\n')}`
+      : '';
+    text = `${head}\n${body}${links}`;
+  } else if (action === 'mouse' && Number.isFinite(raw.x) && Number.isFinite(raw.y) && raw.mouseAction) {
+    text = detail || `Mouse at ${raw.x}, ${raw.y}`;
+  } else {
+    text = detail || clip(JSON.stringify(raw), 2500);
+  }
+  if (failed) return { ok: false, error: raw.error || detail || 'The PC action failed.', text };
+  return { ok: true, text };
+}
+
+// Runs one PC action for the chat tool loop (local server only). Never throws.
+export async function runPcTool(input) {
+  const info = pcControlInfo();
+  if (!info.available) return { ok: false, error: info.reason || 'PC control is not available on this server.' };
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'PC arguments must be a JSON object.' };
+  const action = String(input.action || '').trim().toLowerCase();
+  if (!PC_ACTIONS.includes(action)) return { ok: false, error: `PC action must be one of: ${PC_ACTIONS.join(', ')}.` };
+  const notice = PC_NOTICES[action] || 'Working on your PC';
+  let nut;
+  try {
+    nut = await getNut();
+  } catch (err) {
+    return { ok: false, error: clip(err?.message || 'PC control is not ready.', 300), notice };
+  }
+  try {
+    if (action === 'screenshot') {
+      const shot = await takeScreenshot(nut, { format: input.format });
+      const dir = path.join(DATA_DIR, 'screenshots');
+      fs.mkdirSync(dir, { recursive: true });
+      const name = `jarvis-shot-${Date.now()}.${shot.format === 'jpeg' ? 'jpg' : 'png'}`;
+      fs.writeFileSync(path.join(dir, name), shot.buffer);
+      return {
+        ok: true,
+        notice,
+        text: `Screenshot captured (${shot.width}x${shot.height}) and saved as data/screenshots/${name}.`,
+      };
+    }
+    const raw = await dispatchAction(nut, { ...input, action });
+    return { ...pcSummary(action, raw), notice };
+  } catch (err) {
+    if (err instanceof PcError) return { ok: false, error: clip(err.message || 'The PC action failed.', 400), notice };
+    console.warn(`[jarvis] pc tool error: ${clip(err?.message || err, 200)}`);
+    return { ok: false, error: 'PC control failed on this computer.', notice };
+  }
+}

@@ -30,9 +30,9 @@ On Windows, set `JARVIS_PC_LIVE=1` to also test the clipboard round-trip, a temp
 
 `POST /api/chat` streams answers from the JARVIS core. It fixes the persona in code, so old browser prompts cannot turn Jarvis back into AJAX. It reads:
 
-- the current UTC date and time,
-- a live self-model of its own state (identity, tools, journal, memory count and learning status),
-- facts saved in the console Memory panel,
+- the current UTC date and time (and the host's local time from the `x-jarvis-timezone` header or `timezone` body field),
+- a live self-model of its own state (identity, tools, journal, memory and personal-store counts, learning status),
+- facts saved in the console Memory panel and in the server-side memory store,
 - the last 24 turns of the conversation.
 
 It supports text, images attached in the console, SSE streaming, and a plain JSON reply for connection tests.
@@ -45,7 +45,7 @@ Multi-agent tool transport uses `/api/mcp`, which this server marks local-only a
 
 ### Live tools
 
-JARVIS can fetch fresh facts before it answers. The host runs the tool, shows a short notice in the chat, and answers from the live result. Weather replies come straight from the data; the other tools pass the fresh result to the model as live context. Tools run only on the latest user message.
+JARVIS can fetch fresh facts and use its host tools before it answers. Slash commands and a few clear phrases take a fast path; the host runs the tool, shows a short notice in the chat, and answers from the result. Weather replies come straight from the data; the other tools pass the fresh result to the model as live context. Tools run only on the latest user message.
 
 | Tool | Example | Source |
 | --- | --- | --- |
@@ -55,8 +55,37 @@ JARVIS can fetch fresh facts before it answers. The host runs the tool, shows a 
 | Read link | `/read https://example.com/article`, or paste a link with "summarize" | Public web pages (private IPs and unsafe redirects are blocked) |
 | Calculator | `/calc (12 * 7) + 3`, "what is 15% of 240" | Safe in-house parser |
 | Time | `/time Tokyo`, "what time is it in Cairo?" | Open-Meteo geocoding + IANA timezone |
+| Notes | `/note Buy milk`, `/notes`, "add a note: call the lab" | Server-side notes store |
+| Reminders | `/reminders`, "remind me to call the lab in 20 minutes" | Server-side reminder store |
+| Memory | `/remember I prefer tea`, `/memory`, "remember that I prefer tea" | Long-term memory store |
 
 If a live source fails, JARVIS says so plainly instead of inventing data. `GET /api/health` lists the active `tools` and `capabilities`.
+
+**Model-driven tool loop.** For ordinary requests, JARVIS lists the tools above in the system prompt (plus the `pc` tool on Windows) and lets the model call one with a single fenced JSON block, `{"tool":"notes","arguments":{"action":"list"}}`. The host runs the call, records it, shows a notice, and sends the result back. A reply allows up to four rounds and six calls; the final round has no tools, so the model must answer in prose. Personal tools are left out of the prompt when the personal store is locked or off.
+
+**Safety gate.** High-risk actions pause and ask for a clear `yes` first: deleting notes or reminders, removing or clearing memory, and the PC `run`, `terminal`, `power`, `close` and window-close actions. The model's reply becomes `Confirm: I will ... Say "yes" to proceed, sir, or "no" to cancel.` The pending action is kept per chat session (`x-jarvis-session` header or `sessionId` body field) for 120 seconds, works once, and is dropped by `no` or `cancel`. A small denylist also blocks catastrophic shell commands such as `format`, `diskpart` or recursive deletion of a drive root.
+
+### Personal store (notes, reminders, memory)
+
+`data/jarvis-personal.sqlite` holds notes, timed reminders and long-term memory facts. The chat tools and the console Notes, Reminders and Memory panels share the same routes. Text is scrubbed with the same secret redactor as the journal before it is saved. Local requests are open; remote requests need `Authorization: Bearer $JARVIS_JOURNAL_TOKEN` (the same lock as the journal), and cross-origin changes are rejected.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/notes`, `POST /api/notes/add` | List notes; add `{ "text": "..." }` |
+| `POST /api/notes/delete` | Delete one note: `{ "id": "..." }` or `{ "query": "..." }` |
+| `GET /api/reminders`, `POST /api/reminders/add` | List reminders; add `{ "text": "...", "at": "in 20 minutes" }`. `at` takes epoch ms, ISO date-time, "in N minutes/hours/days", "tomorrow at 07:30" or "at 18:00". Send `x-jarvis-timezone` or `timezone` for local times |
+| `POST /api/reminders/done`, `POST /api/reminders/delete` | Mark one done or delete it: `{ "id": "..." }` |
+| `POST /api/reminders/due` | Return reminders that are due and not yet announced (used by the console poller; GET is rejected) |
+| `GET /api/memory/list`, `POST /api/memory` | List saved facts; `POST /api/memory` with `{}` returns the plain array the Memory panel expects |
+| `POST /api/memory/add`, `POST /api/memory/remove`, `POST /api/memory/clear` | Save `{ "fact": "..." }`, forget `{ "text": "..." }`, or clear all facts |
+
+When a reminder comes due, the next chat turn mentions it briefly and marks it done. The open console page checks `POST /api/reminders/due` every 20 seconds and shows a browser notification, a toast and (when hands-free is on) a spoken line, then marks it done.
+
+### Hands-free voice
+
+`public/hands-free.js` adds a **Voice off / Voice on** button on every page. Turn it on, allow the microphone, then say **"Jarvis"** and your command. The browser speech recognizer (`SpeechRecognition` / `webkitSpeechRecognition`) listens continuously, ignores audio while JARVIS is speaking, and types the command into the chat box. Commands go through the same server chat and tool loop as typed text. If the console's own Spoken replies voice does not start, the hands-free script speaks the settled reply itself. Browsers without speech recognition keep the button off.
+
+Push-to-talk speech-to-text now runs on the local computer through `training/voice_transcribe.py` (faster-whisper, model `base.en` by default). The browser posts 16 kHz mono samples to `POST /api/voice/transcribe` as `{ "samples": [...], "fast": true }` and gets `{ "ok": true, "text": "..." }`. The server starts the sidecar on the first request and waits for it; `GET /api/voice/status` reports whether local transcription is available. Hosted servers report voice transcription as unavailable and keep browser voice.
 
 ### Tool handling database
 
@@ -93,10 +122,11 @@ At the start of each `/api/chat` request, JARVIS reads a live self-model and add
 - what it can do: its active capability list (`journal` and `tool-db` are left out when those systems are off or unavailable)
 - its tool database: ready, off or unavailable; enabled and disabled tools; call, success and failure counts; most-used tools
 - its journal: saved turns, good turns for training, tool runs and ratings
-- its learning state: whether the local training script exists and whether a QLoRA adapter is promoted in `training/adapters/active/jarvis_adapter.json`
+- its learning state: whether the local training script exists, whether a QLoRA adapter is promoted in `training/adapters/active/jarvis_adapter.json`, and whether this server has loaded it
 - how many host-saved memory facts are included in the current prompt
+- its personal store: notes, open reminders, saved memory facts, reminders due now, and whether the store is locked for this session
 
-This is state awareness, not human consciousness or sentience. The prompt tells JARVIS to answer plainly about its limits and never to invent state. It can now answer questions such as "what tools do you have?", "are you learning?" and "what do you remember?" from live data. The server still does not load a promoted adapter, and the self-model says so.
+This is state awareness, not human consciousness or sentience. The prompt tells JARVIS to answer plainly about its limits and never to invent state. It can answer questions such as "what tools do you have?", "are you learning?" and "what do you remember?" from live data. When the adapter weights are present, the server loads the promoted adapter in a local sidecar (see below); the self-model reports whether the adapter is loaded or only promoted.
 
 `GET /api/self` returns the raw self-model as JSON. It contains no prompts, raw tool results or local file paths.
 
@@ -224,7 +254,13 @@ python training/jarvis_brain.py --export jarvis-journal.jsonl
 
 The builder drops thumbs-down rows and duplicates, scrubs secrets again, adds the JARVIS persona and live tool context, and holds out a small prompt-grouped test set (one tool-grounded group is included when it fits). The gate compares the candidate with the base model on held-out loss, reply checks, and token F1 against the reference replies. A pass writes the adapter to `training/adapters/active` (with the old one kept in `active-previous`); a failure exits with code `2` and leaves the active adapter alone.
 
-This step needs a CUDA GPU and the optional packages in `training/requirements.txt`; `--prepare-only` builds and splits the data without a model. See [`training/README.md`](training/README.md) for setup, flags for a 4 GB GPU, outputs, and rollback. The Node server does not use the promoted adapter yet. The self-model reads the active adapter manifest and reports it as promoted but not loaded.
+This step needs a CUDA GPU and the optional packages in `training/requirements.txt`; `--prepare-only` builds and splits the data without a model. See [`training/README.md`](training/README.md) for setup, flags for a 4 GB GPU, outputs, and rollback.
+
+### Loading the promoted adapter
+
+`training/jarvis_serve.py` is a small OpenAI-compatible server that loads the base model with the active QLoRA adapter. When `training/adapters/active/` holds the adapter weights, `server/local-adapter.js` starts the sidecar on a free loopback port (Python from `JARVIS_PYTHON` or `training/.venv`) and adds `local-adapter` as the first route in the provider chain. If it is still loading, fails, or is not installed, chat falls back to the normal providers. Hosted servers skip it. Set `JARVIS_LOCAL_ADAPTER=off` to disable loading, or `JARVIS_ADAPTER_URL=http://127.0.0.1:8010` to use an adapter server you started yourself. `GET /api/self` shows `learning.adapterLoadedByServer` and `learning.localAdapter`.
+
+The sidecar needs `torch`, `transformers`, `peft` and `accelerate` in that Python (plus `bitsandbytes` for 4-bit loading on a CUDA GPU). It loads the base model in 4-bit on CUDA when available and in float32 on CPU.
 
 ## Configuration
 
@@ -251,6 +287,13 @@ Optional environment variables:
 | `JARVIS_TRAINING_DIR` | Folder with local training files for the self-model (default `./training`) |
 | `JARVIS_PC_CONTROL=off` | Disable the local Windows PC control API (default on where supported) |
 | `JARVIS_PC_TOKEN` | Token for the local PC control API (default: generated in `data/jarvis-pc-token.txt`) |
+| `JARVIS_PERSONAL=off` | Disable the server-side notes, reminders and memory store |
+| `JARVIS_PERSONAL_DB_PATH` | Full path to the personal store file (default `data/jarvis-personal.sqlite`) |
+| `JARVIS_LOCAL_ADAPTER` | `auto` (default: load the promoted adapter when its weights exist), `on`, or `off` |
+| `JARVIS_ADAPTER_URL` | Use an adapter server you started yourself instead of launching `jarvis_serve.py` |
+| `JARVIS_VOICE=off` | Disable local speech-to-text (faster-whisper sidecar) |
+| `JARVIS_VOICE_MODEL` | faster-whisper model for local transcription (default `base.en`) |
+| `JARVIS_PYTHON` | Python executable for the adapter and voice sidecars (default: `training/.venv`, then `python`) |
 
 Never commit real keys. If a provider call fails, JARVIS falls back to the hosted core.
 

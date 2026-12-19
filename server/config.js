@@ -35,8 +35,10 @@ export const MODEL_KEY = process.env.JARVIS_MODEL_KEY || '';
 export const MODEL_NAME = process.env.JARVIS_MODEL || '';
 export const JARVIS_PROVIDER = (process.env.JARVIS_PROVIDER || '').toLowerCase();
 export const CAPABILITIES = Object.freeze([
-  'chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal', 'tool-db', 'self-model', 'pc-control',
+  'chat', 'stream', 'vision', 'memory', 'reports', 'images', 'live-tools', 'journal', 'tool-db', 'self-model', 'pc-control', 'voice',
 ]);
+
+const isOff = (value) => /^(?:0|false|off|no)$/i.test(String(value ?? '').trim());
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TRAINING_DIR = process.env.JARVIS_TRAINING_DIR
@@ -49,5 +51,20 @@ export const JOURNAL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_
 export const JOURNAL_TOKEN = process.env.JARVIS_JOURNAL_TOKEN || '';
 export const TOOL_DB_PATH = process.env.JARVIS_TOOL_DB_PATH ? path.resolve(process.env.JARVIS_TOOL_DB_PATH) : path.join(DATA_DIR, 'jarvis-tools.sqlite');
 export const TOOL_DB_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_TOOL_DB || 'on');
-export const PC_CONTROL_ENABLED = !/^(?:0|false|off|no)$/i.test(process.env.JARVIS_PC_CONTROL || 'on');
+export const PC_CONTROL_ENABLED = !isOff(process.env.JARVIS_PC_CONTROL || 'on');
 export const PC_CONTROL_TOKEN = String(process.env.JARVIS_PC_TOKEN || '').trim();
+
+// Server-side notes, reminders and memory. Local by default; remote access needs the journal token.
+export const PERSONAL_DB_PATH = process.env.JARVIS_PERSONAL_DB_PATH ? path.resolve(process.env.JARVIS_PERSONAL_DB_PATH) : path.join(DATA_DIR, 'jarvis-personal.sqlite');
+export const PERSONAL_ENABLED = !isOff(process.env.JARVIS_PERSONAL || 'on');
+
+// Local QLoRA adapter loader. off = never load, on/auto = load when adapter weights exist.
+const adapterModeText = String(process.env.JARVIS_LOCAL_ADAPTER ?? 'auto').trim().toLowerCase();
+export const LOCAL_ADAPTER_MODE = ['on', 'true', '1', 'yes'].includes(adapterModeText)
+  ? 'on'
+  : isOff(adapterModeText) ? 'off' : 'auto';
+export const ADAPTER_URL = String(process.env.JARVIS_ADAPTER_URL || '').trim().replace(/\/+$/, '');
+
+// Local speech-to-text for push-to-talk (faster-whisper sidecar). Local servers only.
+export const VOICE_ENABLED = !isOff(process.env.JARVIS_VOICE || 'on');
+export const VOICE_MODEL = (String(process.env.JARVIS_VOICE_MODEL || 'base.en').trim().slice(0, 60)) || 'base.en';
