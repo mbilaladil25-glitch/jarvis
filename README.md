@@ -79,11 +79,9 @@ If a live source fails, JARVIS says so plainly instead of inventing data. `GET /
 | `GET /api/memory/list`, `POST /api/memory` | List saved facts; `POST /api/memory` with `{}` returns the plain array the Memory panel expects |
 | `POST /api/memory/add`, `POST /api/memory/remove`, `POST /api/memory/clear` | Save `{ "fact": "..." }`, forget `{ "text": "..." }`, or clear all facts |
 
-When a reminder comes due, the next chat turn mentions it briefly and marks it done. The open console page checks `POST /api/reminders/due` every 20 seconds and shows a browser notification, a toast and (when hands-free is on) a spoken line, then marks it done.
+When a reminder comes due, the next chat turn mentions it briefly and marks it done. The open console page checks `POST /api/reminders/due` every 20 seconds and shows a browser notification and a toast, then marks it done.
 
-### Hands-free voice
-
-`public/hands-free.js` adds a **Voice off / Voice on** button on every page. Turn it on, allow the microphone, then say **"Jarvis"** and your command. The browser speech recognizer (`SpeechRecognition` / `webkitSpeechRecognition`) listens continuously, ignores audio while JARVIS is speaking, and types the command into the chat box. Commands go through the same server chat and tool loop as typed text. If the console's own Spoken replies voice does not start, the hands-free script speaks the settled reply itself. Browsers without speech recognition keep the button off.
+### Voice
 
 Push-to-talk speech-to-text now runs on the local computer through `training/voice_transcribe.py` (faster-whisper, model `base.en` by default). The browser posts 16 kHz mono samples to `POST /api/voice/transcribe` as `{ "samples": [...], "fast": true }` and gets `{ "ok": true, "text": "..." }`. The server starts the sidecar on the first request and waits for it; `GET /api/voice/status` reports whether local transcription is available. Voice is reported as available only when Python can import `faster_whisper`; the server caches that check and refreshes it in the background. Hosted servers report voice transcription as unavailable and keep browser voice.
 

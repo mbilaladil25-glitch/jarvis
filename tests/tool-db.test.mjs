@@ -311,6 +311,9 @@ test('dashboard assets are linked and share the same cache version across shell 
   assert.ok(sw.includes(`const VERSION = '${build.build}';`), 'sw.js version differs from build.json');
   for (const [name, html] of [['index.html', indexHtml], ['helix.html', helixHtml]]) {
     assert.match(html, /href="\.\/dashboard-black\.css\?v=dashboard-black-\d+"/, `${name} has no versioned dashboard stylesheet link`);
+    assert.match(html, /src="\.\/reminder-alerts\.js\?v=reminder-alerts-\d+"/, `${name} has no versioned reminder script`);
+    assert.ok(fs.existsSync(path.join(pub, 'reminder-alerts.js')), 'reminder script is missing');
+    assert.ok(!html.includes('hands-free.js'), `${name} still loads the removed hands-free script`);
   }
   const css = fs.readFileSync(path.join(pub, 'dashboard-black.css'), 'utf8');
   assert.ok(css.includes('.dash-black') && css.includes('background: #000'), 'dashboard stylesheet has no black dashboard rules');
