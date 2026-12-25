@@ -10,8 +10,14 @@ export const PORT = configuredPort > 0 && configuredPort < 65536 ? configuredPor
 export const DEPLOY_REGION = String(process.env.RENDER_REGION || '').trim();
 export const REGION = DEPLOY_REGION || 'oregon';
 export const UPSTREAM_BASE = (process.env.JARVIS_UPSTREAM || 'https://helix-console.pages.dev/api').replace(/\/+$/, '');
-const DEFAULT_PUBLIC_URL = 'https://sstarkindustries.com';
-const LEGACY_PUBLIC_HOSTS = new Set(['stark-industries.com', 'www.stark-industries.com']);
+const DEFAULT_PUBLIC_URL = 'https://sstark-industries.onrender.com';
+const LEGACY_PUBLIC_HOSTS = new Set([
+  'stark-industries.com',
+  'www.stark-industries.com',
+  'sstarkindustries.com',
+  'www.sstarkindustries.com',
+  'jarvis-o2lv.onrender.com',
+]);
 function resolvePublicUrl(raw) {
   const cleaned = String(raw || '').trim().replace(/\/+$/, '');
   if (!cleaned) return DEFAULT_PUBLIC_URL;
@@ -21,7 +27,7 @@ function resolvePublicUrl(raw) {
   } catch {}
   return cleaned;
 }
-// The old stark-industries.com domain points at an unrelated site; migrate stale env values to the new domain.
+// Old domains and the previous onrender address must not stay the public URL; migrate stale env values.
 export const PUBLIC_URL = resolvePublicUrl(process.env.JARVIS_PUBLIC_URL);
 // auto: onrender.com pages redirect only after PUBLIC_URL serves a verified HTTPS JARVIS page.
 const onrenderRedirectText = String(process.env.JARVIS_ONRENDER_REDIRECT || 'auto').trim().toLowerCase();

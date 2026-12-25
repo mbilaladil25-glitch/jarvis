@@ -121,7 +121,7 @@ const child = spawn(process.execPath, ['server/index.js'], {
     JARVIS_JOURNAL: 'on',
     JARVIS_JOURNAL_TOKEN: 'test-token-123',
     JARVIS_TOOL_DB: 'on',
-    JARVIS_PUBLIC_URL: 'https://sstarkindustries.com',
+    JARVIS_PUBLIC_URL: '',
     JARVIS_ONRENDER_REDIRECT: 'off',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -236,24 +236,25 @@ test('voice and the local adapter stay unavailable when Python cannot import the
 });
 
 test('JARVIS_ONRENDER_REDIRECT=off keeps onrender hosts serving JARVIS while www redirects to the public URL', async () => {
-  const newRenderRoot = await requestHost('/', 'jarvis-o2lv.onrender.com');
-  assert.equal(newRenderRoot.status, 200);
-  assert.equal(newRenderRoot.location, '');
+  const mainRoot = await requestHost('/', 'sstark-industries.onrender.com');
+  assert.equal(mainRoot.status, 200);
+  assert.equal(mainRoot.location, '');
 
-  const legacyRoot = await requestHost('/?utm=old', 'jarvis-o2lv.onrender.com');
-  assert.equal(legacyRoot.status, 200);
-  assert.equal(legacyRoot.location, '');
+  const oldRenderRoot = await requestHost('/?utm=old', 'jarvis-o2lv.onrender.com');
+  assert.equal(oldRenderRoot.status, 200);
+  assert.equal(oldRenderRoot.location, '');
 
   const previewPage = await requestHost('/install/', 'jarvis-preview-abc.onrender.com');
   assert.equal(previewPage.status, 200);
   assert.equal(previewPage.location, '');
 
-  const wwwPage = await requestHost('/install/?x=1', 'www.sstarkindustries.com');
+  const wwwPage = await requestHost('/install/?x=1', 'www.sstark-industries.onrender.com');
   assert.equal(wwwPage.status, 301);
-  assert.equal(wwwPage.location, 'https://sstarkindustries.com/install/?x=1');
+  assert.equal(wwwPage.location, 'https://sstark-industries.onrender.com/install/?x=1');
 
-  const apex = await requestHost('/', 'sstarkindustries.com');
-  assert.equal(apex.status, 200);
+  const oldDomain = await requestHost('/', 'sstarkindustries.com');
+  assert.equal(oldDomain.status, 200);
+  assert.equal(oldDomain.location, '');
 
   const lookalike = await requestHost('/', 'notonrender.com');
   assert.equal(lookalike.status, 200);
@@ -263,29 +264,30 @@ test('JARVIS_ONRENDER_REDIRECT=off keeps onrender hosts serving JARVIS while www
   assert.equal(api.status, 200);
   assert.equal(api.location, '');
 
-  const asset = await requestHost('/icon-512.png', 'www.sstarkindustries.com');
+  const asset = await requestHost('/icon-512.png', 'www.sstark-industries.onrender.com');
   assert.equal(asset.status, 200);
   assert.equal(asset.location, '');
 
-  const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.sstarkindustries.com');
+  const wellKnown = await requestHost('/.well-known/acme-challenge/token', 'www.sstark-industries.onrender.com');
   assert.equal(wellKnown.status, 200);
   assert.equal(wellKnown.location, '');
 });
 
-test('pages declare sstarkindustries.com as the canonical URL', () => {
+test('pages declare sstark-industries.onrender.com as the canonical URL', () => {
   const pages = [
-    ['index.html', 'https://sstarkindustries.com/', true],
-    ['helix.html', 'https://sstarkindustries.com/', true],
-    ['install/index.html', 'https://sstarkindustries.com/install/', false],
-    ['pc-phone.html', 'https://sstarkindustries.com/pc-phone.html', false],
-    ['pcstream.html', 'https://sstarkindustries.com/pcstream.html', false],
+    ['index.html', 'https://sstark-industries.onrender.com/', true],
+    ['helix.html', 'https://sstark-industries.onrender.com/', true],
+    ['install/index.html', 'https://sstark-industries.onrender.com/install/', false],
+    ['pc-phone.html', 'https://sstark-industries.onrender.com/pc-phone.html', false],
+    ['pcstream.html', 'https://sstark-industries.onrender.com/pcstream.html', false],
   ];
   for (const [file, canonical, hasOgUrl] of pages) {
     const html = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
     assert.ok(html.includes(`<link rel="canonical" href="${canonical}" />`), `${file} has no canonical link`);
-    if (hasOgUrl) assert.ok(html.includes('<meta property="og:url" content="https://sstarkindustries.com/" />'), `${file} has a non-canonical og:url`);
-    assert.ok(!html.includes('onrender.com'), `${file} mentions onrender.com`);
+    if (hasOgUrl) assert.ok(html.includes('<meta property="og:url" content="https://sstark-industries.onrender.com/" />'), `${file} has a non-canonical og:url`);
+    assert.ok(!html.includes('sstarkindustries.com'), `${file} still mentions the old domain`);
     assert.ok(!html.includes('stark-industries.com'), `${file} still mentions the old domain`);
+    assert.ok(!html.includes('jarvis-o2lv.onrender.com'), `${file} still mentions the old onrender address`);
   }
   for (const file of ['index.html', 'helix.html']) {
     const html = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
@@ -294,8 +296,9 @@ test('pages declare sstarkindustries.com as the canonical URL', () => {
     }
   }
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'keep-alive.yml'), 'utf8');
-  assert.ok(workflow.includes('https://sstarkindustries.com/api/health'));
-  assert.ok(workflow.includes('https://jarvis-o2lv.onrender.com/api/health'));
+  assert.ok(workflow.includes('https://sstark-industries.onrender.com/api/health'));
+  assert.ok(!workflow.includes('jarvis-o2lv.onrender.com'));
+  assert.ok(!workflow.includes('sstarkindustries.com'));
 });
 
 test('dashboard assets are linked and share the same cache version across shell files', () => {
@@ -336,13 +339,13 @@ test('onrender redirects wait for a valid HTTPS JARVIS page in auto mode', async
   const jarvisHtml = '<!DOCTYPE html><html><head><meta name="helix-build" content="jarvis-1.0.0-stark34-" /><title>JARVIS &mdash; AI console</title></head><body>JARVIS</body></html>';
   const fetchPage = async (url, options) => {
     checks += 1;
-    assert.equal(url, 'https://sstarkindustries.com/');
+    assert.equal(url, 'https://sstark-industries.onrender.com/');
     assert.equal(options.redirect, 'manual');
     if (!ready) throw new Error('TLS certificate is not valid yet');
     return new Response(jarvisHtml, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
   };
   const redirects = createHostRedirector({
-    publicUrl: 'https://sstarkindustries.com',
+    publicUrl: 'https://sstark-industries.onrender.com',
     mode: 'auto',
     fetchPage,
     now: () => now,
@@ -367,14 +370,16 @@ test('onrender redirects wait for a valid HTTPS JARVIS page in auto mode', async
   await redirects.ready();
   assert.equal(checks, 3);
   assert.equal(await redirects('jarvis-o2lv.onrender.com'), true);
-  assert.equal(await redirects('www.sstarkindustries.com'), true);
+  assert.equal(await redirects('sstark-industries.onrender.com'), false);
+  assert.equal(await redirects('www.sstark-industries.onrender.com'), true);
   assert.equal(await redirects('sstarkindustries.com'), false);
   assert.equal(await redirects('notonrender.com'), false);
 
-  const off = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'off', fetchPage: async () => { throw new Error('offline'); } });
+  const off = createHostRedirector({ publicUrl: 'https://sstark-industries.onrender.com', mode: 'off', fetchPage: async () => { throw new Error('offline'); } });
   assert.equal(await off('jarvis-o2lv.onrender.com'), false);
-  const on = createHostRedirector({ publicUrl: 'https://sstarkindustries.com', mode: 'on', fetchPage: async () => { throw new Error('offline'); } });
+  const on = createHostRedirector({ publicUrl: 'https://sstark-industries.onrender.com', mode: 'on', fetchPage: async () => { throw new Error('offline'); } });
   assert.equal(await on('jarvis-o2lv.onrender.com'), true);
+  assert.equal(await on('sstark-industries.onrender.com'), false);
 });
 
 test('auto mode refuses to redirect on certificate errors, error pages and non-JARVIS pages', async () => {
@@ -389,7 +394,7 @@ test('auto mode refuses to redirect on certificate errors, error pages and non-J
   for (const fetchPage of badPages) {
     let checks = 0;
     const redirects = createHostRedirector({
-      publicUrl: 'https://sstarkindustries.com',
+      publicUrl: 'https://sstark-industries.onrender.com',
       mode: 'auto',
       fetchPage: async (...args) => {
         checks += 1;
@@ -404,7 +409,7 @@ test('auto mode refuses to redirect on certificate errors, error pages and non-J
   }
   let httpChecks = 0;
   const httpOnly = createHostRedirector({
-    publicUrl: 'http://sstarkindustries.com',
+    publicUrl: 'http://sstark-industries.onrender.com',
     mode: 'auto',
     fetchPage: async () => {
       httpChecks += 1;
@@ -421,7 +426,7 @@ test('auto mode serves onrender immediately and hard-times a stalled page check'
   let checks = 0;
   let release;
   const redirects = createHostRedirector({
-    publicUrl: 'https://sstarkindustries.com',
+    publicUrl: 'https://sstark-industries.onrender.com',
     mode: 'auto',
     fetchPage: () => {
       checks += 1;
@@ -1088,9 +1093,19 @@ test('local server defaults to port 5000 and ignores invalid PORT values', () =>
   }
 });
 
-test('public URL defaults to sstarkindustries.com and migrates the old domain', () => {
+test('public URL defaults to sstark-industries.onrender.com and migrates stale domains', () => {
   const script = "import('./server/config.js').then((m) => process.stdout.write(m.PUBLIC_URL))";
-  for (const [value, expected] of [[undefined, 'https://sstarkindustries.com'], ['', 'https://sstarkindustries.com'], ['https://stark-industries.com', 'https://sstarkindustries.com'], ['https://www.stark-industries.com/', 'https://sstarkindustries.com'], ['https://example.com/', 'https://example.com']]) {
+  const main = 'https://sstark-industries.onrender.com';
+  for (const [value, expected] of [
+    [undefined, main],
+    ['', main],
+    ['https://stark-industries.com', main],
+    ['https://www.stark-industries.com/', main],
+    ['https://sstarkindustries.com', main],
+    ['https://www.sstarkindustries.com/path', main],
+    ['https://jarvis-o2lv.onrender.com', main],
+    ['https://example.com/', 'https://example.com'],
+  ]) {
     const env = { ...process.env };
     delete env.JARVIS_PUBLIC_URL;
     if (value !== undefined) env.JARVIS_PUBLIC_URL = value;

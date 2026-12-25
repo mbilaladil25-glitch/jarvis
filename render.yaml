@@ -1,19 +1,17 @@
 services:
   - type: web
-    name: jarvis
+    name: sstark-industries
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     autoDeployTrigger: commit
-    domains:
-      - sstarkindustries.com
-      - www.sstarkindustries.com
-    # After sstarkindustries.com verifies in Render, disable the onrender.com
-    # subdomain in Settings -> Custom Domains (or uncomment the line below).
-    # renderSubdomainPolicy: disabled
+    # The main address is https://sstark-industries.onrender.com. Render cannot
+    # rename an onrender.com address after creation. A free subdomain can be
+    # added later under Custom Domains, then JARVIS_PUBLIC_URL can change to it.
     envVars:
       - key: JARVIS_UPSTREAM
         value: https://helix-console.pages.dev/api
       - key: JARVIS_PUBLIC_URL
-        value: https://sstarkindustries.com
+        value: https://sstark-industries.onrender.com
